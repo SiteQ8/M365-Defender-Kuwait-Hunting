@@ -1,3 +1,5 @@
+// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
+// Any company names and .example domains in this file are fictional placeholders.
 # Kuwait Cultural Events and Holiday-Themed Attacks
 
 ## Overview  
@@ -39,7 +41,7 @@ EmailEvents
 | where Timestamp > ago(30d)
 | where Subject has_any (IslamicHolidays) or Subject has_any (KuwaitCulturalTerms)
     or Body has_any (IslamicHolidays) or Body has_any (KuwaitCulturalTerms)
-| where not(SenderFromAddress has_any (".kw", "islamicbank", "kfh.com", "gov.kw"))  // Exclude legitimate sources
+| where not(SenderFromAddress has_any (".kw", "islamicbank", "demobank-c.example", "gov.kw"))  // Exclude legitimate sources
 | extend 
     CulturalTheme = case(
         Subject has_any ("ramadan", "رمضان"), "Ramadan themed",

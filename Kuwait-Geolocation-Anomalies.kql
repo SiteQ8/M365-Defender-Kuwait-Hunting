@@ -1,3 +1,5 @@
+// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
+// Any company names and .example domains in this file are fictional placeholders.
 # Kuwait Geolocation and IP Address Anomaly Detection
 
 ## Overview
@@ -17,12 +19,12 @@ Advanced hunting queries to detect suspicious activities based on geographic loc
 ```kql
 // Kuwait IP Range Analysis and Geographic Anomaly Detection
 let KuwaitIPRanges = pack_array(
-    "77.244.0.0/14",                 // Kuwait Telecommunications Company (STC) 
-    "91.74.128.0/17",                // Zain Kuwait
-    "185.106.120.0/22",              // Ooredoo Kuwait
-    "37.36.0.0/14",                  // Qualitynet General Trading & Contracting Co.
-    "195.229.240.0/20",              // FastTelco
-    "91.213.8.0/21",                 // Gulfnet Communications
+    "77.244.0.0/14",                 // Demo Telecom C 
+    "91.74.128.0/17",                // Demo Telecom A
+    "185.106.120.0/22",              // Demo Telecom B
+    "37.36.0.0/14",                  // Demo ISP A
+    "195.229.240.0/20",              // Demo ISP B
+    "91.213.8.0/21",                 // Demo ISP C
     "146.185.0.0/16",                // Various Kuwait ISPs
     "212.71.64.0/19"                 // Kuwait Government Networks
 );
@@ -31,12 +33,12 @@ SigninLogs
 | where ResultType == 0  // Successful sign-ins only
 | extend 
     IsKuwaitIP = case(
-        ipv4_is_in_range(IPAddress, "77.244.0.0/14"), "STC Kuwait",
-        ipv4_is_in_range(IPAddress, "91.74.128.0/17"), "Zain Kuwait",
-        ipv4_is_in_range(IPAddress, "185.106.120.0/22"), "Ooredoo Kuwait", 
-        ipv4_is_in_range(IPAddress, "37.36.0.0/14"), "Qualitynet",
-        ipv4_is_in_range(IPAddress, "195.229.240.0/20"), "FastTelco",
-        ipv4_is_in_range(IPAddress, "91.213.8.0/21"), "Gulfnet",
+        ipv4_is_in_range(IPAddress, "77.244.0.0/14"), "Demo Telecom C",
+        ipv4_is_in_range(IPAddress, "91.74.128.0/17"), "Demo Telecom A",
+        ipv4_is_in_range(IPAddress, "185.106.120.0/22"), "Demo Telecom B", 
+        ipv4_is_in_range(IPAddress, "37.36.0.0/14"), "Demo ISP A",
+        ipv4_is_in_range(IPAddress, "195.229.240.0/20"), "Demo ISP B",
+        ipv4_is_in_range(IPAddress, "91.213.8.0/21"), "Demo ISP C",
         ipv4_is_in_range(IPAddress, "146.185.0.0/16"), "Kuwait ISP",
         ipv4_is_in_range(IPAddress, "212.71.64.0/19"), "Kuwait Government",
         "Non-Kuwait IP"
@@ -97,11 +99,11 @@ CloudAppEvents
     DayOfWeek = dayofweek(KuwaitTime),
     IsBusinessHours = Hour in (KuwaitBusinessHours) and DayOfWeek in (KuwaitWeekdays),
     IsFromKuwaitIP = case(
-        ipv4_is_in_range(IPAddress, "77.244.0.0/14"), true,   // STC Kuwait
-        ipv4_is_in_range(IPAddress, "91.74.128.0/17"), true,  // Zain Kuwait
-        ipv4_is_in_range(IPAddress, "185.106.120.0/22"), true, // Ooredoo Kuwait
-        ipv4_is_in_range(IPAddress, "37.36.0.0/14"), true,    // Qualitynet
-        ipv4_is_in_range(IPAddress, "195.229.240.0/20"), true, // FastTelco
+        ipv4_is_in_range(IPAddress, "77.244.0.0/14"), true,   // Demo Telecom C
+        ipv4_is_in_range(IPAddress, "91.74.128.0/17"), true,  // Demo Telecom A
+        ipv4_is_in_range(IPAddress, "185.106.120.0/22"), true, // Demo Telecom B
+        ipv4_is_in_range(IPAddress, "37.36.0.0/14"), true,    // Demo ISP A
+        ipv4_is_in_range(IPAddress, "195.229.240.0/20"), true, // Demo ISP B
         false
     )
 | where not(IsBusinessHours)  // Focus on after-hours activity
@@ -270,12 +272,12 @@ SigninLogs
 // Kuwait ISP and Network Provider Analysis
 let KuwaitISPMapping = datatable(IPRange:string, ISP:string, Type:string)
 [
-    "77.244.0.0/14", "STC Kuwait", "Mobile/Fixed",
-    "91.74.128.0/17", "Zain Kuwait", "Mobile/Fixed", 
-    "185.106.120.0/22", "Ooredoo Kuwait", "Mobile/Fixed",
-    "37.36.0.0/14", "Qualitynet", "Business ISP",
-    "195.229.240.0/20", "FastTelco", "Business ISP",
-    "91.213.8.0/21", "Gulfnet", "Business ISP",
+    "77.244.0.0/14", "Demo Telecom C", "Mobile/Fixed",
+    "91.74.128.0/17", "Demo Telecom A", "Mobile/Fixed", 
+    "185.106.120.0/22", "Demo Telecom B", "Mobile/Fixed",
+    "37.36.0.0/14", "Demo ISP A", "Business ISP",
+    "195.229.240.0/20", "Demo ISP B", "Business ISP",
+    "91.213.8.0/21", "Demo ISP C", "Business ISP",
     "146.185.0.0/16", "Various Kuwait ISPs", "Mixed",
     "212.71.64.0/19", "Kuwait Government", "Government"
 ];
@@ -284,19 +286,19 @@ SigninLogs
 | where ResultType == 0
 | extend 
     KuwaitISP = case(
-        ipv4_is_in_range(IPAddress, "77.244.0.0/14"), "STC Kuwait",
-        ipv4_is_in_range(IPAddress, "91.74.128.0/17"), "Zain Kuwait",
-        ipv4_is_in_range(IPAddress, "185.106.120.0/22"), "Ooredoo Kuwait",
-        ipv4_is_in_range(IPAddress, "37.36.0.0/14"), "Qualitynet",
-        ipv4_is_in_range(IPAddress, "195.229.240.0/20"), "FastTelco",
-        ipv4_is_in_range(IPAddress, "91.213.8.0/21"), "Gulfnet",
+        ipv4_is_in_range(IPAddress, "77.244.0.0/14"), "Demo Telecom C",
+        ipv4_is_in_range(IPAddress, "91.74.128.0/17"), "Demo Telecom A",
+        ipv4_is_in_range(IPAddress, "185.106.120.0/22"), "Demo Telecom B",
+        ipv4_is_in_range(IPAddress, "37.36.0.0/14"), "Demo ISP A",
+        ipv4_is_in_range(IPAddress, "195.229.240.0/20"), "Demo ISP B",
+        ipv4_is_in_range(IPAddress, "91.213.8.0/21"), "Demo ISP C",
         ipv4_is_in_range(IPAddress, "146.185.0.0/16"), "Kuwait ISP",
         ipv4_is_in_range(IPAddress, "212.71.64.0/19"), "Kuwait Government",
         "Non-Kuwait ISP"
     ),
     NetworkType = case(
-        KuwaitISP in ("STC Kuwait", "Zain Kuwait", "Ooredoo Kuwait"), "Mobile/Consumer",
-        KuwaitISP in ("Qualitynet", "FastTelco", "Gulfnet"), "Business",
+        KuwaitISP in ("Demo Telecom C", "Demo Telecom A", "Demo Telecom B"), "Mobile/Consumer",
+        KuwaitISP in ("Demo ISP A", "Demo ISP B", "Demo ISP C"), "Business",
         KuwaitISP == "Kuwait Government", "Government",
         "Foreign/Unknown"
     )

@@ -1,3 +1,5 @@
+// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
+// Any company names and .example domains in this file are fictional placeholders.
 # Kuwait Telecom and Communication Provider Targeting
 
 ## Overview
@@ -18,15 +20,15 @@ Advanced hunting queries to detect impersonation attacks targeting Kuwait's tele
 // Kuwait Telecommunications Provider Impersonation Detection
 let KuwaitTelecomProviders = pack_array(
     // Mobile operators
-    "zain.com", "zain.com.kw",           // Zain Kuwait
-    "ooredoo.com.kw",                    // Ooredoo Kuwait
-    "viva.com.kw",                       // VIVA Kuwait (STC)
-    "stc.com.kw",                        // STC Kuwait
+    "demotel-a.example", "demotel-a-online.example", // Demo Telecom A
+    "demotel-b.example",                 // Demo Telecom B
+    "demotel-c-mobile.example",          // Demo Telecom C mobile brand
+    "demotel-c.example",                 // Demo Telecom C
     // Internet and fixed-line providers
-    "qualitynet.net",                    // Qualitynet
-    "gulfnet.com.kw",                    // Gulfnet
-    "fasttelco.com.kw",                  // FastTelco
-    "zajil.net",                         // Zajil Telecom
+    "demoisp-a.example",                 // Demo ISP A
+    "demoisp-c.example",                 // Demo ISP C
+    "demoisp-b.example",                 // Demo ISP B
+    "demoisp-d.example",                 // Demo ISP D
     "moc.gov.kw"                         // Ministry of Communications (regulator)
 );
 let TelecomTerms = pack_array(
@@ -38,19 +40,19 @@ let TelecomTerms = pack_array(
 );
 EmailEvents
 | where Timestamp > ago(24h)
-| where SenderDisplayName has_any ("zain", "ooredoo", "viva", "stc", "qualitynet", "gulfnet") 
+| where SenderDisplayName has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c") 
     or Subject has_any (TelecomTerms)
     or Body has_any (TelecomTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain in (KuwaitTelecomProviders))  // Focus on impersonation attempts
 | extend 
     ImpersonatedProvider = case(
-        SenderDisplayName contains "zain" and not(SenderDomain has "zain"), "Zain Kuwait impersonation",
-        SenderDisplayName contains "ooredoo" and not(SenderDomain == "ooredoo.com.kw"), "Ooredoo Kuwait impersonation",
-        SenderDisplayName contains "viva" and not(SenderDomain == "viva.com.kw"), "VIVA Kuwait impersonation",
-        SenderDisplayName contains "stc" and not(SenderDomain == "stc.com.kw"), "STC Kuwait impersonation",
-        SenderDisplayName contains "qualitynet" and not(SenderDomain == "qualitynet.net"), "Qualitynet impersonation",
-        SenderDisplayName contains "gulfnet" and not(SenderDomain == "gulfnet.com.kw"), "Gulfnet impersonation",
+        SenderDisplayName contains "demotel-a" and not(SenderDomain has "demotel-a"), "Demo Telecom A impersonation",
+        SenderDisplayName contains "demotel-b" and not(SenderDomain == "demotel-b.example"), "Demo Telecom B impersonation",
+        SenderDisplayName contains "demotel-c-mobile" and not(SenderDomain == "demotel-c-mobile.example"), "Demo Telecom C mobile impersonation",
+        SenderDisplayName contains "demotel-c" and not(SenderDomain == "demotel-c.example"), "Demo Telecom C impersonation",
+        SenderDisplayName contains "demoisp-a" and not(SenderDomain == "demoisp-a.example"), "Demo ISP A impersonation",
+        SenderDisplayName contains "demoisp-c" and not(SenderDomain == "demoisp-c.example"), "Demo ISP C impersonation",
         "General telecom impersonation"
     ),
     FraudType = case(
@@ -116,10 +118,10 @@ EmailEvents
         "General mobile fraud"
     ),
     TargetedNetwork = case(
-        Body contains "50" or Body contains "55" or Body contains "59", "Zain Kuwait",
-        Body contains "60" or Body contains "65" or Body contains "66", "Ooredoo Kuwait",
-        Body contains "51" or Body contains "56", "VIVA Kuwait", 
-        Body contains "90" or Body contains "94" or Body contains "97", "Zain Kuwait (Legacy)",
+        Body contains "50" or Body contains "55" or Body contains "59", "Demo Telecom A",
+        Body contains "60" or Body contains "65" or Body contains "66", "Demo Telecom B",
+        Body contains "51" or Body contains "56", "Demo Telecom C", 
+        Body contains "90" or Body contains "94" or Body contains "97", "Demo Telecom A (Legacy)",
         "Unknown Network"
     )
 | where array_length(KuwaitMobilePattern) > 0 or MobileScamType != "General mobile fraud"
@@ -162,8 +164,8 @@ let ISPTerms = pack_array(
     "IP address", "عنوان IP", "DNS", "network", "الشبكة"
 );
 let KuwaitISPs = pack_array(
-    "qualitynet.net", "gulfnet.com.kw", "fasttelco.com.kw", "zajil.net",
-    "kems.net", "newworld.com.kw", "link.net.kw"
+    "demoisp-a.example", "demoisp-c.example", "demoisp-b.example", "demoisp-d.example",
+    "demoisp-e.example", "demoisp-f.example", "demoisp-g.example"
 );
 EmailEvents
 | where Timestamp > ago(24h)
@@ -221,8 +223,8 @@ let CommunicationApps = pack_array(
     "facebook", "فيسبوك", "youtube", "يوتيوب", "zoom", "teams", "تيمز"
 );
 let KuwaitSpecificApps = pack_array(
-    "talabat", "طلبات", "carriage", "كاريج", "mybooking", "حجوزاتي",
-    "4sale", "فور سيل", "kuwait finder", "دليل الكويت", "q8car", "كيو8 كار"
+    "demo delivery app", "تطبيق التوصيل التجريبي", "demo ride app", "تطبيق النقل التجريبي", "demo booking app", "تطبيق الحجز التجريبي",
+    "demo marketplace", "السوق التجريبي", "demo directory", "الدليل التجريبي", "demo car app", "تطبيق السيارات التجريبي"
 );
 EmailEvents
 | where Timestamp > ago(24h)
@@ -235,9 +237,9 @@ EmailEvents
         Subject has_any ("instagram", "انستغرام"), "Instagram", 
         Subject has_any ("snapchat", "سناب شات"), "Snapchat",
         Subject has_any ("tiktok", "تيك توك"), "TikTok",
-        Subject has_any ("talabat", "طلبات"), "Talabat (Food Delivery)",
-        Subject has_any ("carriage", "كاريج"), "Carriage (Transport)",
-        Subject has_any ("4sale", "فور سيل"), "4Sale (Marketplace)",
+        Subject has_any ("demo delivery app", "تطبيق التوصيل التجريبي"), "Demo Delivery App (Food Delivery)",
+        Subject has_any ("demo ride app", "تطبيق النقل التجريبي"), "Demo Ride App (Transport)",
+        Subject has_any ("demo marketplace", "السوق التجريبي"), "Demo Marketplace",
         "Other Communication App"
     ),
     SocialEngineering = case(
@@ -251,7 +253,7 @@ EmailEvents
     KuwaitContext = case(
         Subject has_any ("kuwait", "الكويت"), "Kuwait-specific targeting",
         Subject has_any ("kwd", "دينار"), "Kuwait currency mentioned",
-        Subject has_any ("talabat", "carriage", "طلبات", "كاريج"), "Kuwait app targeting",
+        Subject has_any ("demo delivery app", "demo ride app", "تطبيق التوصيل التجريبي", "تطبيق النقل التجريبي"), "Kuwait app targeting",
         "General app targeting"
     )
 | where SocialEngineering != "Low - General app targeting"
@@ -393,7 +395,7 @@ EmailEvents
 // Kuwait Telecommunications Targeting Analysis
 let AllTelecomIndicators = pack_array(
     // Providers
-    "zain", "ooredoo", "viva", "stc", "qualitynet", "gulfnet", "fasttelco",
+    "demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c", "demoisp-b",
     // Services  
     "mobile", "internet", "fiber", "broadband", "موبايل", "إنترنت", "فايبر",
     // Regulatory
@@ -407,8 +409,8 @@ EmailEvents
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | extend 
     TelecomCategory = case(
-        Subject has_any ("zain", "ooredoo", "viva", "stc"), "Mobile Operators",
-        Subject has_any ("qualitynet", "gulfnet", "fasttelco"), "ISP Providers",
+        Subject has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c"), "Mobile Operators",
+        Subject has_any ("demoisp-a", "demoisp-c", "demoisp-b"), "ISP Providers",
         Subject has_any ("MOC", "CITRA", "وزارة المواصلات"), "Regulatory Bodies", 
         Subject has_any ("infrastructure", "data center", "مركز البيانات"), "Infrastructure",
         "General Telecom"
@@ -421,8 +423,8 @@ EmailEvents
         "Other attack vectors"
     ),
     IsLegitimateSource = case(
-        SenderDomain in ("zain.com", "ooredoo.com.kw", "viva.com.kw", "stc.com.kw"), "Legitimate Mobile",
-        SenderDomain in ("qualitynet.net", "gulfnet.com.kw", "fasttelco.com.kw"), "Legitimate ISP",
+        SenderDomain in ("demotel-a.example", "demotel-b.example", "demotel-c-mobile.example", "demotel-c.example"), "Legitimate Mobile",
+        SenderDomain in ("demoisp-a.example", "demoisp-c.example", "demoisp-b.example"), "Legitimate ISP",
         SenderDomain == "moc.gov.kw", "Legitimate Government",
         "Suspicious Source"
     )

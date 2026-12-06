@@ -1,3 +1,5 @@
+// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
+// Any company names and .example domains in this file are fictional placeholders.
 # Kuwait Civil ID and Personal Data Detection Queries
 
 ## Overview
@@ -159,16 +161,16 @@ EmailEvents
 | extend 
     PhoneType = case(
         startswith(PhoneNumber, "2"), "Landline",
-        startswith(PhoneNumber, "5"), "Mobile (Zain/Viva)",
-        startswith(PhoneNumber, "6"), "Mobile (Ooredoo)",
-        startswith(PhoneNumber, "9"), "Mobile (Zain)",
+        startswith(PhoneNumber, "5"), "Mobile (Demo Telecom A/C)",
+        startswith(PhoneNumber, "6"), "Mobile (Demo Telecom B)",
+        startswith(PhoneNumber, "9"), "Mobile (Demo Telecom A)",
         "Unknown"
     ),
     MaskedPhone = strcat(substring(PhoneNumber, 0, 3), "XXXXX"),
     Provider = case(
-        startswith(PhoneNumber, "5"), "Zain/Viva",
-        startswith(PhoneNumber, "6"), "Ooredoo", 
-        startswith(PhoneNumber, "9"), "Zain",
+        startswith(PhoneNumber, "5"), "Demo Telecom A/C",
+        startswith(PhoneNumber, "6"), "Demo Telecom B", 
+        startswith(PhoneNumber, "9"), "Demo Telecom A",
         "Kuwait Telecom"
     )
 | project 
@@ -205,14 +207,14 @@ EmailEvents
     BankCode = substring(IBAN, 4, 4),
     MaskedIBAN = strcat("KW", substring(IBAN, 2, 2), substring(IBAN, 4, 4), "XXXXXXXXXXXXXXXXXXXXXX"),
     KnownBanks = case(
-        BankCode == "NBOK", "National Bank of Kuwait",
-        BankCode == "GULB", "Gulf Bank",
-        BankCode == "KFHO", "Kuwait Finance House", 
-        BankCode == "COMB", "Commercial Bank of Kuwait",
-        BankCode == "AHLI", "Al Ahli Bank of Kuwait",
-        BankCode == "BOUB", "Boubyan Bank",
-        BankCode == "WARI", "Warba Bank",
-        BankCode == "BURB", "Burgan Bank",
+        BankCode == "DBKA", "Demo Bank A",
+        BankCode == "DBKB", "Demo Bank B",
+        BankCode == "DBKC", "Demo Bank C", 
+        BankCode == "DBKD", "Demo Bank D",
+        BankCode == "DBKE", "Demo Bank E",
+        BankCode == "DBKF", "Demo Bank F",
+        BankCode == "DBKG", "Demo Bank G",
+        BankCode == "DBKH", "Demo Bank H",
         "Unknown Bank"
     )
 | extend 

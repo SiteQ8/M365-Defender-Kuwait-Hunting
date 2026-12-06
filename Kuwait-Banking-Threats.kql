@@ -1,3 +1,5 @@
+// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
+// Any company names and .example domains in this file are fictional placeholders.
 # Kuwait Banking and Financial Sector Threat Detection
 
 ## Overview
@@ -17,16 +19,16 @@ Advanced hunting queries specifically designed to detect threats targeting Kuwai
 ```kql
 // Kuwait Banking Domain Monitoring and Phishing Detection
 let KuwaitBanks = pack_array(
-    "nbk.com",           // National Bank of Kuwait
-    "gulfbank.com.kw",               // Gulf Bank
-    "kfh.com",                       // Kuwait Finance House
-    "cbk.com.kw",                    // Commercial Bank of Kuwait  
-    "eahli.com",                     // Al Ahli Bank of Kuwait
-    "boubyan.com",                   // Boubyan Bank
-    "warbabank.com",                 // Warba Bank
-    "burgan.com.kw",                 // Burgan Bank
-    "kib.com.kw",                    // Kuwait International Bank
-    "abk.com.kw",                    // Al Ahli Bank of Kuwait
+    "demobank-a.example",            // Demo Bank A
+    "demobank-b.example",            // Demo Bank B
+    "demobank-c.example",            // Demo Bank C
+    "demobank-d.example",            // Demo Bank D  
+    "demobank-e.example",            // Demo Bank E
+    "demobank-f.example",            // Demo Bank F
+    "demobank-g.example",            // Demo Bank G
+    "demobank-h.example",            // Demo Bank H
+    "demobank-i.example",            // Demo Bank I
+    "demobank-e-online.example",     // Demo Bank E
     "cbk.gov.kw"                     // Central Bank of Kuwait (Regulator)
 );
 EmailUrlInfo
@@ -48,14 +50,14 @@ EmailUrlInfo
 | where isnotempty(SuspiciousIndicator)
 | extend 
     BankName = case(
-        Domain contains "nbk", "National Bank of Kuwait",
-        Domain contains "gulf", "Gulf Bank", 
-        Domain contains "kfh", "Kuwait Finance House",
-        Domain contains "commercial" or Domain contains "cbk", "Commercial Bank of Kuwait",
-        Domain contains "ahli", "Al Ahli Bank",
-        Domain contains "boubyan", "Boubyan Bank",
-        Domain contains "warba", "Warba Bank", 
-        Domain contains "burgan", "Burgan Bank",
+        Domain contains "demobank-a", "Demo Bank A",
+        Domain contains "demobank-b", "Demo Bank B", 
+        Domain contains "demobank-c", "Demo Bank C",
+        Domain contains "demobank-d", "Demo Bank D",
+        Domain contains "demobank-e", "Demo Bank E",
+        Domain contains "demobank-f", "Demo Bank F",
+        Domain contains "demobank-g", "Demo Bank G", 
+        Domain contains "demobank-h", "Demo Bank H",
         "Unknown Bank"
     ),
     ThreatLevel = case(
@@ -81,29 +83,29 @@ EmailUrlInfo
 
 ---
 
-## Kuwait Stock Exchange (Boursa) Targeting
+## Stock Exchange Targeting
 
-### Boursa Kuwait and Investment Fraud Detection
+### Stock Exchange and Investment Fraud Detection
 **Description**: Detects targeting of Kuwait stock market and trading platforms
 
 ```kql
 // Kuwait Stock Market and Investment Targeting Detection
 let KuwaitFinancialTerms = pack_array(
-    "boursa kuwait", "بورصة الكويت", "KSE", "kuwait stock exchange",
+    "demo exchange", "البورصة التجريبية", "DEX", "demoexchange",
     "premier market", "main market", "السوق الرئيسي",
     "trading", "تداول", "portfolio", "محفظة", "shares", "أسهم", 
     "investment", "استثمار", "bonds", "سندات", "mutual funds", "صناديق",
     "IPO", "طرح أولي", "dividend", "أرباح", "earnings", "عائدات"
 );
 let KuwaitBrokerageCompanies = pack_array(
-    "kamco.com.kw",                  // KAMCO Investment Company
-    "nbkwealth.com",                       // NBK Capital
-    "gulfbank.com.kw",               // Gulf Bank Capital
-    "kfhtrade.com",                       // KFH Capital
-    "ahli-capital.com.kw",           // Ahli Capital
-    "markaz.com",                    // Al Markaz
-    "arzan.com.kw",                  // Arzan Financial Group
-    "menacorp.com"                   // Mena Corp
+    "demoinvest-a.example",          // Demo Investment Co A
+    "demobank-a-capital.example",    // Demo Bank A Capital
+    "demobank-b-capital.example",    // Demo Bank B Capital
+    "demobank-c-capital.example",    // Demo Bank C Capital
+    "demobank-e-capital.example",    // Demo Bank E Capital
+    "demoinvest-b.example",          // Demo Investment Co B
+    "demoinvest-c.example",          // Demo Investment Co C
+    "demoinvest-d.example"           // Demo Investment Co D
 );
 EmailEvents
 | where Timestamp > ago(7d)
@@ -124,10 +126,10 @@ EmailEvents
         "Low - Normal trading communication"
     ),
     CompanyMention = case(
-        Body contains "KAMCO", "KAMCO Investment",
-        Body contains "NBK Capital", "NBK Capital",
-        Body contains "KFH Capital", "KFH Capital", 
-        Body contains "Markaz", "Al Markaz",
+        Body contains "Demo Investment Co A", "Demo Investment Co A",
+        Body contains "Demo Bank A Capital", "Demo Bank A Capital",
+        Body contains "Demo Bank C Capital", "Demo Bank C Capital", 
+        Body contains "Demo Investment Co B", "Demo Investment Co B",
         "Other/Unknown"
     )
 | where TradingRisk in ("Critical - Insider trading language", "High - Margin/liquidation threat", "High - Urgency tactics")
@@ -160,13 +162,13 @@ let CurrencyTerms = pack_array(
     "forex", "foreign exchange", "USD/KWD", "EUR/KWD", "GBP/KWD"
 );
 let KuwaitExchangeCompanies = pack_array(
-    "kfh.com",                       // KFH (has exchange services)
-    "nbk.com",                       // NBK (has exchange services)  
-    "gulfbank.com.kw",               // Gulf Bank
-    "dollareast.com",                // Dollar East Exchange
-    "lulumoney.com",                 // Lulu Money Exchange
-    "alansari.ae",                   // Al Ansari Exchange
-    "uae-exchange.com"               // UAE Exchange
+    "demobank-c.example",            // Demo Bank C (has exchange services)
+    "demobank-a.example",            // Demo Bank A (has exchange services)  
+    "demobank-b.example",            // Demo Bank B
+    "demomoney-a.example",           // Demo Money Exchange A
+    "demomoney-b.example",           // Demo Money Exchange B
+    "demomoney-c.example",           // Demo Money Exchange C
+    "demomoney-d.example"            // Demo Money Exchange D
 );
 EmailEvents
 | where Timestamp > ago(24h)
@@ -304,10 +306,10 @@ let IslamicBankingTerms = pack_array(
     "profit sharing", "تقاسم الأرباح", "sharia board", "هيئة الرقابة الشرعية"
 );
 let KuwaitIslamicBanks = pack_array(
-    "kfh.com",                       // Kuwait Finance House
-    "boubyan.com",                   // Boubyan Bank  
-    "warbabank.com",                 // Warba Bank
-    "ahli.com"                       // Al Ahli Bank (has Islamic services)
+    "demobank-c.example",            // Demo Bank C
+    "demobank-f.example",            // Demo Bank F  
+    "demobank-g.example",            // Demo Bank G
+    "demobank-e.example"             // Demo Bank E (has Islamic services)
 );
 EmailEvents
 | where Timestamp > ago(7d)  

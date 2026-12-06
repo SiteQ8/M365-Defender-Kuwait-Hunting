@@ -1,3 +1,5 @@
+// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
+// Any company names and .example domains in this file are fictional placeholders.
 # Arabic Language Analysis and Mixed Language Detection
 
 ## Overview
@@ -266,7 +268,7 @@ EmailUrlInfo
         Domain contains "بنك" and not(Domain has_any (".kw", ".sa", ".ae")), "Arabic 'bank' in non-Arab TLD",
         Domain contains "الكويت" and not(Domain endswith ".kw"), "Arabic 'Kuwait' in non-KW domain",
         Domain contains "حكومة" and not(Domain endswith "gov.kw"), "Arabic 'government' in non-gov domain",
-        Domain contains "إسلامي" and not(Domain has_any ("islamic", "kfh", "boubyan")), "Arabic 'Islamic' impersonation",
+        Domain contains "إسلامي" and not(Domain has_any ("islamic", "demobank-c", "demobank-f")), "Arabic 'Islamic' impersonation",
         "No Arabic brand impersonation"
     )
 | mv-expand SuspiciousDomainChar = SuspiciousDomainChars, KeyConfusion = KeyboardConfusion

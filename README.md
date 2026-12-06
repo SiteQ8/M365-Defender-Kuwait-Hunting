@@ -34,7 +34,7 @@
 - **Local Banking, Government, Telecom** targeting patterns
 
 ### **Financial Sector Focus**
-- **Kuwait Stock Exchange (Boursa)** targeting detection
+- **Stock exchange** targeting detection
 - **Kuwait Dinar exchange rate** manipulation monitoring
 - **Islamic Banking** fraud detection
 - **Real Estate Investment** scam patterns for Kuwait market
@@ -55,6 +55,9 @@
 - Basic knowledge of KQL (Kusto Query Language)
 
 ### **Essential Kuwait Queries**
+
+The bank, telecom and company names and the `.example` domains in these queries are fictional placeholders. Put your own organisation's domains and brand keywords in their place before you run them.
+
 ```kql
 # 🆔 Detect Kuwait Civil IDs in emails
 EmailEvents
@@ -64,7 +67,7 @@ EmailEvents
 
 # 🏦 Monitor Kuwait banking domains for phishing
 EmailUrlInfo 
-| where Url has_any ("nbk.com", "kfh.com", "gulfbank.com.kw", "cbk.gov.kw")
+| where Url has_any ("demobank-a.example", "demobank-b.example", "demobank-c.example", "cbk.gov.kw")
 | join EmailEvents on NetworkMessageId
 
 # 📱 Detect Kuwait phone numbers
@@ -122,7 +125,7 @@ M365-Defender-Kuwait-Hunting/
 | Query | Purpose | Target |
 |-------|---------|--------|
 | `kuwait-iban.kql` | IBAN exposure detection | Banking |
-| `boursa-targeting.kql` | Stock market fraud | Investment |
+| `exchange-targeting.kql` | Stock market fraud | Investment |
 | `dinar-exchange.kql` | Currency manipulation | Forex |
 
 ### **Critical Infrastructure**
@@ -130,7 +133,7 @@ M365-Defender-Kuwait-Hunting/
 |-------|---------|--------------|
 | `government-impersonation.kql` | Gov domain abuse | Government |
 | `cbk-targeting.kql` | Central Bank threats | Banking |
-| `oil-sector.kql` | Energy sector targeting | KPC, KNPC, KOC |
+| `oil-sector.kql` | Energy sector targeting | Demo Energy Co A, B, C |
 
 ### **Cultural Intelligence**
 | Query | Purpose | Context |
