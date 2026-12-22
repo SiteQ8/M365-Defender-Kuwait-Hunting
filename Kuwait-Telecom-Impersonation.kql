@@ -1,23 +1,13 @@
-// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
-// Any company names and .example domains in this file are fictional placeholders.
-# Kuwait Telecom and Communication Provider Targeting
+// Phone and internet
+// Seven queries on messages in the name of a phone company, an internet provider, an app or the regulator.
+// The companies are invented: write the names and domains of your own.
+// An empty line separates one query from the next: put the cursor in the one you want and run it.
+// Names that end in .example are invented. Put your own in their place.
 
-## Overview
-Advanced hunting queries to detect impersonation attacks targeting Kuwait's telecommunications providers and communication services.
-
-**Author**: Ali AlEnezi  
-**Email**: site@hotmail.com  
-**LinkedIn**: linkedin.com/in/alenizi  
-
----
-
-## Kuwait Telecom Provider Impersonation
-
-### Major Kuwait Telecom Providers Monitoring
-**Description**: Monitors for impersonation of Kuwait's main telecommunications companies
-
-```kql
-// Kuwait Telecommunications Provider Impersonation Detection
+// 1. A provider that is not one
+// A bill, a renewal or a prize under the name of a provider, from a domain that is not theirs.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let KuwaitTelecomProviders = pack_array(
     // Mobile operators
     "demotel-a.example", "demotel-a-online.example", // Demo Telecom A
@@ -40,12 +30,12 @@ let TelecomTerms = pack_array(
 );
 EmailEvents
 | where Timestamp > ago(24h)
-| where SenderDisplayName has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c") 
+| where SenderDisplayName has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c")
     or Subject has_any (TelecomTerms)
     or Body has_any (TelecomTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain in (KuwaitTelecomProviders))  // Focus on impersonation attempts
-| extend 
+| extend
     ImpersonatedProvider = case(
         SenderDisplayName contains "demotel-a" and not(SenderDomain has "demotel-a"), "Demo Telecom A impersonation",
         SenderDisplayName contains "demotel-b" and not(SenderDomain == "demotel-b.example"), "Demo Telecom B impersonation",
@@ -65,12 +55,12 @@ EmailEvents
     ),
     ServiceType = case(
         Subject has_any ("mobile", "موبايل", "line", "خط"), "Mobile Services",
-        Subject has_any ("internet", "إنترنت", "broadband", "فايبر"), "Internet Services", 
+        Subject has_any ("internet", "إنترنت", "broadband", "فايبر"), "Internet Services",
         Subject has_any ("data", "بيانات"), "Data Services",
         Subject has_any ("roaming", "تجوال"), "Roaming Services",
         "General Telecom Services"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     SenderDisplayName,
@@ -83,17 +73,14 @@ EmailEvents
     UrlCount,
     AttachmentCount
 | order by Timestamp desc
-```
 
----
-
-## Mobile Service Targeting
-
-### Kuwait Mobile Network Fraud Detection
-**Description**: Detects fraud specifically targeting Kuwait mobile network subscribers
-
-```kql
-// Kuwait Mobile Network Subscriber Targeting
+// 2. SIM swap and number change
+// Mail about a SIM swap, a change of number or a code that opens a locked phone, with the Kuwaiti mobile
+// numbers in it.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before RiskLevel. The pattern of the number
+// needs an edge on both sides, as in the file on personal data.
+// Keep in mind: TargetedNetwork only looks for two digits anywhere in the text. Do not rely on it.
 let MobileTerms = pack_array(
     "mobile number", "رقم الموبايل", "phone line", "خط الهاتف",
     "SIM card", "شريحة", "mobile subscription", "اشتراك الموبايل",
@@ -107,7 +94,7 @@ let KuwaitMobileNumbers = pack_array(
 EmailEvents
 | where Timestamp > ago(24h)
 | where Subject has_any (MobileTerms) or Body has_any (MobileTerms)
-| extend 
+| extend
     KuwaitMobilePattern = extract_all(@"(?:\+965|965)?\s*([569]\d{7})", Body),
     MobileScamType = case(
         Subject has_any ("SIM swap", "تبديل الشريحة"), "Critical - SIM swap attack",
@@ -120,12 +107,12 @@ EmailEvents
     TargetedNetwork = case(
         Body contains "50" or Body contains "55" or Body contains "59", "Demo Telecom A",
         Body contains "60" or Body contains "65" or Body contains "66", "Demo Telecom B",
-        Body contains "51" or Body contains "56", "Demo Telecom C", 
+        Body contains "51" or Body contains "56", "Demo Telecom C",
         Body contains "90" or Body contains "94" or Body contains "97", "Demo Telecom A (Legacy)",
         "Unknown Network"
     )
 | where array_length(KuwaitMobilePattern) > 0 or MobileScamType != "General mobile fraud"
-| extend 
+| extend
     MobileCount = array_length(KuwaitMobilePattern),
     RiskLevel = case(
         MobileScamType == "Critical - SIM swap attack", "Critical",
@@ -134,7 +121,7 @@ EmailEvents
         MobileCount > 1, "Medium - Multiple targets",
         "Low - Single target"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -145,21 +132,16 @@ EmailEvents
     RiskLevel,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Internet Service Provider Targeting
-
-### Kuwait ISP and Broadband Fraud Detection
-**Description**: Detects targeting of Kuwait internet service providers and broadband customers
-
-```kql
-// Kuwait ISP and Broadband Service Targeting
+// 3. Routers and DNS
+// An offer of more speed, a new router or a change of DNS settings. The last one can send every device in a
+// house to the attacker.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let ISPTerms = pack_array(
     "internet service", "خدمة الإنترنت", "broadband", "النطاق العريض",
     "fiber optic", "الألياف البصرية", "ADSL", "cable internet", "إنترنت الكيبل",
-    "speed test", "اختبار السرعة", "bandwidth", "عرض النطاق", 
+    "speed test", "اختبار السرعة", "bandwidth", "عرض النطاق",
     "router", "الراوتر", "modem", "المودم", "wifi password", "كلمة مرور الواي فاي",
     "IP address", "عنوان IP", "DNS", "network", "الشبكة"
 );
@@ -172,7 +154,7 @@ EmailEvents
 | where Subject has_any (ISPTerms) or Body has_any (ISPTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | extend IsLegitimateISP = SenderDomain in (KuwaitISPs)
-| extend 
+| extend
     ISPService = case(
         Subject has_any ("fiber", "الألياف"), "Fiber Optic",
         Subject has_any ("ADSL", "broadband", "النطاق العريض"), "ADSL/Broadband",
@@ -183,7 +165,7 @@ EmailEvents
     InternetScam = case(
         Subject has_any ("speed upgrade", "ترقية السرعة") and not(IsLegitimateISP), "High - Fake speed upgrade",
         Subject has_any ("router replacement", "استبدال الراوتر"), "Medium - Equipment scam",
-        Subject has_any ("free wifi", "واي فاي مجاني"), "Medium - Free WiFi scam", 
+        Subject has_any ("free wifi", "واي فاي مجاني"), "Medium - Free WiFi scam",
         Subject has_any ("network maintenance", "صيانة الشبكة"), "Low - Fake maintenance",
         Subject has_any ("bill increase", "زيادة الفاتورة"), "Low - Bill notification scam",
         "General ISP targeting"
@@ -195,7 +177,7 @@ EmailEvents
         "Low - General technical targeting"
     )
 | where InternetScam != "General ISP targeting" or TechnicalThreat != "Low - General technical targeting"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -206,17 +188,12 @@ EmailEvents
     IsLegitimateISP,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Kuwait Communication Apps and Services
-
-### Local Communication Platform Targeting
-**Description**: Detects targeting of communication apps and services popular in Kuwait
-
-```kql
-// Kuwait Communication Apps and Digital Services Targeting
+// 4. Messaging and local apps
+// WhatsApp, Instagram, Snapchat or a local app in the subject, with a suspended account, a verification or a
+// prize.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let CommunicationApps = pack_array(
     "whatsapp", "واتساب", "telegram", "تليجرام", "instagram", "انستغرام",
     "snapchat", "سناب شات", "tiktok", "تيك توك", "twitter", "تويتر",
@@ -230,11 +207,11 @@ EmailEvents
 | where Timestamp > ago(24h)
 | where Subject has_any (CommunicationApps) or Subject has_any (KuwaitSpecificApps)
     or Body has_any (CommunicationApps) or Body has_any (KuwaitSpecificApps)
-| extend 
+| extend
     AppCategory = case(
         Subject has_any ("whatsapp", "واتساب"), "WhatsApp",
         Subject has_any ("telegram", "تليجرام"), "Telegram",
-        Subject has_any ("instagram", "انستغرام"), "Instagram", 
+        Subject has_any ("instagram", "انستغرام"), "Instagram",
         Subject has_any ("snapchat", "سناب شات"), "Snapchat",
         Subject has_any ("tiktok", "تيك توك"), "TikTok",
         Subject has_any ("demo delivery app", "تطبيق التوصيل التجريبي"), "Demo Delivery App (Food Delivery)",
@@ -257,7 +234,7 @@ EmailEvents
         "General app targeting"
     )
 | where SocialEngineering != "Low - General app targeting"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -268,17 +245,12 @@ EmailEvents
     ThreatTypes,
     UrlCount
 | order by Timestamp desc
-```
 
----
-
-## Kuwait Ministry of Communications Impersonation
-
-### MOC and Telecommunications Regulation Targeting
-**Description**: Detects impersonation of Kuwait's Ministry of Communications and telecom regulatory activities
-
-```kql
-// Ministry of Communications and Telecommunications Regulation Targeting
+// 5. The ministry and the regulator
+// Licences, spectrum and fines in the name of the Ministry of Communications or CITRA, from another address.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before IndustryImpact. Only moc.gov.kw is left
+// out. Add citra.gov.kw to the exception.
 let MOCTerms = pack_array(
     "ministry of communications", "وزارة المواصلات", "MOC", "telecom regulation",
     "CITRA", "الهيئة العامة للاتصالات", "telecommunications authority", "هيئة الاتصالات",
@@ -291,7 +263,7 @@ EmailEvents
 | where Subject has_any (MOCTerms) or Body has_any (MOCTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain == "moc.gov.kw")  // Focus on non-MOC communications
-| extend 
+| extend
     RegulatoryType = case(
         Subject has_any ("license", "ترخيص"), "Licensing Issues",
         Subject has_any ("spectrum", "الطيف", "frequency", "تردد"), "Spectrum Management",
@@ -313,7 +285,7 @@ EmailEvents
         RegulatoryType == "Regulatory Violations", "High - Legal implications",
         "Medium - General impact"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -323,17 +295,11 @@ EmailEvents
     IndustryImpact,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Kuwait Telecom Infrastructure Targeting
-
-### Critical Telecom Infrastructure Threats
-**Description**: Detects targeting of Kuwait's critical telecommunications infrastructure
-
-```kql
-// Kuwait Critical Telecommunications Infrastructure Targeting
+// 6. Cables, towers and data centres
+// Mail about an attack, an outage or maintenance at a named site in Kuwait.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let InfrastructureTerms = pack_array(
     "fiber cable", "كيبل الألياف", "submarine cable", "الكيبل البحري",
     "data center", "مركز البيانات", "NOC", "مركز العمليات", "network operations",
@@ -349,11 +315,11 @@ EmailEvents
 | where Timestamp > ago(7d)
 | where Subject has_any (InfrastructureTerms) or Body has_any (InfrastructureTerms)
 | where Subject has_any (CriticalFacilities) or Body has_any (CriticalFacilities)
-| extend 
+| extend
     InfrastructureType = case(
         Subject has_any ("fiber", "الألياف"), "Fiber Infrastructure",
         Subject has_any ("data center", "مركز البيانات"), "Data Centers",
-        Subject has_any ("satellite", "القمر الصناعي"), "Satellite Communications", 
+        Subject has_any ("satellite", "القمر الصناعي"), "Satellite Communications",
         Subject has_any ("base station", "cell tower", "المحطة", "برج"), "Mobile Infrastructure",
         Subject has_any ("submarine", "البحري"), "Submarine Cables",
         "General Infrastructure"
@@ -372,7 +338,7 @@ EmailEvents
         "Other Kuwait Area"
     )
 | where ThreatLevel != "Low - General infrastructure communication"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -382,21 +348,15 @@ EmailEvents
     GeographicArea,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Combined Telecom Threat Analysis
-
-### Kuwait Telecom Targeting Summary
-**Description**: Covers all telecom-related threats in Kuwait
-
-```kql
-// Kuwait Telecommunications Targeting Analysis
+// 7. All of them, by sender
+// Seven days of telecom messages counted for each sender, leaving out the domains of the providers.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let AllTelecomIndicators = pack_array(
     // Providers
     "demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c", "demoisp-b",
-    // Services  
+    // Services
     "mobile", "internet", "fiber", "broadband", "موبايل", "إنترنت", "فايبر",
     // Regulatory
     "MOC", "CITRA", "وزارة المواصلات", "الاتصالات",
@@ -407,11 +367,11 @@ EmailEvents
 | where Timestamp > ago(7d)
 | where Subject has_any (AllTelecomIndicators) or Body has_any (AllTelecomIndicators)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| extend 
+| extend
     TelecomCategory = case(
         Subject has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c"), "Mobile Operators",
         Subject has_any ("demoisp-a", "demoisp-c", "demoisp-b"), "ISP Providers",
-        Subject has_any ("MOC", "CITRA", "وزارة المواصلات"), "Regulatory Bodies", 
+        Subject has_any ("MOC", "CITRA", "وزارة المواصلات"), "Regulatory Bodies",
         Subject has_any ("infrastructure", "data center", "مركز البيانات"), "Infrastructure",
         "General Telecom"
     ),
@@ -429,14 +389,14 @@ EmailEvents
         "Suspicious Source"
     )
 | where IsLegitimateSource == "Suspicious Source"
-| summarize 
+| summarize
     ThreatCount = count(),
     UniqueRecipients = dcount(RecipientEmailAddress),
     AttackVectors = make_set(AttackVector),
     FirstSeen = min(Timestamp),
     LastSeen = max(Timestamp)
     by TelecomCategory, SenderFromAddress
-| extend 
+| extend
     RiskScore = case(
         TelecomCategory == "Regulatory Bodies", ThreatCount * 4,
         TelecomCategory == "Mobile Operators", ThreatCount * 3,
@@ -444,26 +404,3 @@ EmailEvents
         ThreatCount * 2
     )
 | order by RiskScore desc, LastSeen desc
-```
-
----
-
-## Usage Guidelines
-
-### Priority Deployment
-1. **Mobile Operators** - Deploy first for immediate phishing protection
-2. **ISP Targeting** - Important for business internet services
-3. **MOC Impersonation** - Critical for regulatory compliance
-4. **Infrastructure Threats** - For critical infrastructure protection
-
-### Customization Tips
-- Update telecom provider lists with current market players
-- Adjust mobile number patterns for new number ranges
-- Modify Arabic terms based on local telecommunications terminology
-- Add seasonal patterns for service renewal periods
-
-### Integration Recommendations
-- Create high-priority alerts for MOC impersonation
-- Forward infrastructure threats to national CERT
-- Generate daily reports during major service outages
-- Share mobile fraud patterns with telecom security teams

@@ -1,8 +1,19 @@
-// ======================================================================
-// Kuwait PACI Civil ID – Unified Hunt Pack (Email + Cloud Apps + Endpoints)
-// Author: Ali AlEnezi
-// ======================================================================
-
+// Civil ID in mail, cloud apps and endpoints
+// Looks for the number in subject lines, attachment names, links, cloud activity, command lines, file names
+// and addresses, checks its birth date and its last digit, and hides the last three digits in the answer.
+// Reads EmailEvents, EmailAttachmentInfo, EmailUrlInfo, CloudAppEvents, DeviceProcessEvents,
+// DeviceFileEvents and DeviceNetworkEvents.
+//
+// It stops with an error as it is written. Change this first:
+// - paci_is_valid: let cannot stand inside iff. Write the sum in place, and compare it with the last digit.
+// - paci_regex: extract_all needs a group. Put round brackets around the pattern.
+// - shape: a function cannot begin with project. End each source with a project of its own.
+// - make_set works only inside summarize. Show RecipientEmailAddress itself.
+// - "\" opens a string that never closes. Write "\\".
+// - DeviceNetworkEvents has no Url, and CloudAppEvents has no Description and no EventOriginalType. Take
+// them out.
+// - iff cannot choose between two tables. Put the switch in the where of each source.
+// It has empty lines inside, so select all of it before you run it.
 // ----------------------------
 // 0) Parameters (edit here)
 // ----------------------------
@@ -64,7 +75,7 @@ let shape = (Timestamp:datetime, Source:string, SubSource:string, PACI:string,
 // 2) Source queries (each returns unified schema)
 // -------------------------------------------
 
-// 2A) EMAIL — Subject
+// 2A) EMAIL: Subject
 let Q_Email_Subject =
 EmailEvents
 | where Timestamp > ago(lookback)
@@ -76,7 +87,7 @@ EmailEvents
                strcat(SenderFromAddress), tostring(make_set(RecipientEmailAddress)),
                Subject, NetworkMessageId);
 
-// 2B) EMAIL — Attachment file names
+// 2B) EMAIL: Attachment file names
 let Q_Email_Attach =
 EmailAttachmentInfo
 | where Timestamp > ago(lookback)
@@ -93,7 +104,7 @@ EmailAttachmentInfo
                strcat(SenderFromAddress), tostring(make_set(RecipientEmailAddress)),
                strcat("File: ", FileName, " | Subj: ", Subject), NetworkMessageId);
 
-// 2C) EMAIL — URLs inside emails
+// 2C) EMAIL: URLs inside emails
 let Q_Email_Urls =
 EmailUrlInfo
 | where Timestamp > ago(lookback)
@@ -110,7 +121,7 @@ EmailUrlInfo
                strcat(SenderFromAddress), Url,
                strcat("Subj: ", Subject), NetworkMessageId);
 
-// 2D) CLOUD APPS — SP/OD/Teams via Defender for Cloud Apps
+// 2D) CLOUD APPS: SP/OD/Teams via Defender for Cloud Apps
 let Q_CloudApps_Generic =
 CloudAppEvents
 | where Timestamp > ago(lookback)
@@ -123,7 +134,7 @@ CloudAppEvents
                strcat(AccountDisplayName, " @ ", Application), ObjectName,
                tostring(Description), tostring(EventOriginalType));
 
-// 2E) ENDPOINT — Process command lines
+// 2E) ENDPOINT: Process command lines
 let Q_Edr_Process =
 DeviceProcessEvents
 | where Timestamp > ago(lookback)
@@ -136,7 +147,7 @@ DeviceProcessEvents
                DeviceName, AccountName,
                strcat(FileName, " :: ", ProcessCommandLine), tostring(ProcessId));
 
-// 2F) ENDPOINT — File names & paths
+// 2F) ENDPOINT: File names & paths
 let Q_Edr_Files =
 DeviceFileEvents
 | where Timestamp > ago(lookback)
@@ -149,7 +160,7 @@ DeviceFileEvents
                DeviceName, InitiatingProcessFileName,
                strcat(ActionType, " :: ", FolderPath, "\", FileName), tostring(SHA1));
 
-// 2G) ENDPOINT — Outbound URLs/IPs & process context
+// 2G) ENDPOINT: Outbound URLs/IPs & process context
 let Q_Edr_Net =
 DeviceNetworkEvents
 | where Timestamp > ago(lookback)

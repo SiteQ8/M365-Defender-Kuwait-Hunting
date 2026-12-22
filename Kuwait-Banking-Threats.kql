@@ -1,28 +1,20 @@
-// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
-// Any company names and .example domains in this file are fictional placeholders.
-# Kuwait Banking and Financial Sector Threat Detection
+// Banks, the market and the dinar
+// Seven queries on fraud that uses the name of a bank, the stock market, the exchange rate, property or the
+// Central Bank.
+// An empty line separates one query from the next: put the cursor in the one you want and run it.
+// Names that end in .example are invented. Put your own in their place.
 
-## Overview
-Advanced hunting queries specifically designed to detect threats targeting Kuwait's banking and financial sector. These queries monitor for impersonation attacks, financial fraud, and sector-specific threats.
-
-**Author**: Ali AlEnezi  
-**Email**: site@hotmail.com  
-**LinkedIn**: linkedin.com/in/alenizi  
-
----
-
-## Kuwait Banking Domain Monitoring
-
-### Kuwait Bank Domain Impersonation Detection
-**Description**: Monitors for phishing attempts impersonating Kuwait banks
-
-```kql
-// Kuwait Banking Domain Monitoring and Phishing Detection
+// 1. Links that borrow the name of a bank
+// Delivered mail with a link to a bank on your list, or to any .kw name with the word bank in it, that also
+// hurries the reader or comes from another domain.
+// Reads EmailUrlInfo and EmailEvents.
+// Keep in mind: A copy of a bank under another ending is not seen. Add the word that marks each bank to the
+// filter, for example or Domain contains "demobank-a".
 let KuwaitBanks = pack_array(
     "demobank-a.example",            // Demo Bank A
     "demobank-b.example",            // Demo Bank B
     "demobank-c.example",            // Demo Bank C
-    "demobank-d.example",            // Demo Bank D  
+    "demobank-d.example",            // Demo Bank D
     "demobank-e.example",            // Demo Bank E
     "demobank-f.example",            // Demo Bank F
     "demobank-g.example",            // Demo Bank G
@@ -37,7 +29,7 @@ EmailUrlInfo
 | where Domain has_any (KuwaitBanks) or (Domain contains "bank" and Domain endswith ".kw")
 | join EmailEvents on NetworkMessageId
 | where DeliveryAction == "Delivered"
-| extend 
+| extend
     IsLegitimateBank = Domain in (KuwaitBanks),
     SuspiciousIndicators = pack_array(
         iff(not(Domain in (KuwaitBanks)) and Domain contains "bank", "Suspicious banking domain", ""),
@@ -48,15 +40,15 @@ EmailUrlInfo
     )
 | mv-expand SuspiciousIndicator = SuspiciousIndicators
 | where isnotempty(SuspiciousIndicator)
-| extend 
+| extend
     BankName = case(
         Domain contains "demobank-a", "Demo Bank A",
-        Domain contains "demobank-b", "Demo Bank B", 
+        Domain contains "demobank-b", "Demo Bank B",
         Domain contains "demobank-c", "Demo Bank C",
         Domain contains "demobank-d", "Demo Bank D",
         Domain contains "demobank-e", "Demo Bank E",
         Domain contains "demobank-f", "Demo Bank F",
-        Domain contains "demobank-g", "Demo Bank G", 
+        Domain contains "demobank-g", "Demo Bank G",
         Domain contains "demobank-h", "Demo Bank H",
         "Unknown Bank"
     ),
@@ -66,7 +58,7 @@ EmailUrlInfo
         SuspiciousIndicator == "Urgent language", "Medium",
         "Low"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -79,21 +71,15 @@ EmailUrlInfo
     ThreatLevel,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Stock Exchange Targeting
-
-### Stock Exchange and Investment Fraud Detection
-**Description**: Detects targeting of Kuwait stock market and trading platforms
-
-```kql
-// Kuwait Stock Market and Investment Targeting Detection
+// 2. Tips and threats about shares
+// A message about trading that promises a sure return, warns of a margin call or sets a deadline.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. The market hours are read in UTC. Write Timestamp + 3h for Kuwait.
 let KuwaitFinancialTerms = pack_array(
     "demo exchange", "البورصة التجريبية", "DEX", "demoexchange",
     "premier market", "main market", "السوق الرئيسي",
-    "trading", "تداول", "portfolio", "محفظة", "shares", "أسهم", 
+    "trading", "تداول", "portfolio", "محفظة", "shares", "أسهم",
     "investment", "استثمار", "bonds", "سندات", "mutual funds", "صناديق",
     "IPO", "طرح أولي", "dividend", "أرباح", "earnings", "عائدات"
 );
@@ -111,10 +97,10 @@ EmailEvents
 | where Timestamp > ago(7d)
 | where Subject has_any (KuwaitFinancialTerms) or Body has_any (KuwaitFinancialTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| extend 
+| extend
     MarketTiming = case(
         datetime_part("hour", Timestamp) between (9 .. 12), "Market Hours (Morning)",
-        datetime_part("hour", Timestamp) between (13 .. 15), "Market Hours (Afternoon)", 
+        datetime_part("hour", Timestamp) between (13 .. 15), "Market Hours (Afternoon)",
         "After Hours"
     ),
     IsLegitimateTrader = SenderDomain in (KuwaitBrokerageCompanies),
@@ -128,12 +114,12 @@ EmailEvents
     CompanyMention = case(
         Body contains "Demo Investment Co A", "Demo Investment Co A",
         Body contains "Demo Bank A Capital", "Demo Bank A Capital",
-        Body contains "Demo Bank C Capital", "Demo Bank C Capital", 
+        Body contains "Demo Bank C Capital", "Demo Bank C Capital",
         Body contains "Demo Investment Co B", "Demo Investment Co B",
         "Other/Unknown"
     )
 | where TradingRisk in ("Critical - Insider trading language", "High - Margin/liquidation threat", "High - Urgency tactics")
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -145,17 +131,12 @@ EmailEvents
     ThreatTypes,
     AttachmentCount
 | order by Timestamp desc
-```
 
----
-
-## Kuwait Dinar Exchange Rate Fraud
-
-### Currency Exchange and Forex Fraud Detection
-**Description**: Detects communications related to currency manipulation or fake exchange rates
-
-```kql
-// Kuwait Dinar Exchange Rate and Currency Fraud Detection
+// 3. Offers on the dinar
+// An amount in dinars or another currency with a special rate, the black market, cash only or bitcoin.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before IsLegitimateExchanger and before
+// RiskLevel.
 let CurrencyTerms = pack_array(
     "KWD", "kuwaiti dinar", "دينار كويتي", "exchange rate", "سعر الصرف",
     "currency exchange", "صرافة", "money exchange", "تحويل الأموال",
@@ -163,7 +144,7 @@ let CurrencyTerms = pack_array(
 );
 let KuwaitExchangeCompanies = pack_array(
     "demobank-c.example",            // Demo Bank C (has exchange services)
-    "demobank-a.example",            // Demo Bank A (has exchange services)  
+    "demobank-a.example",            // Demo Bank A (has exchange services)
     "demobank-b.example",            // Demo Bank B
     "demomoney-a.example",           // Demo Money Exchange A
     "demomoney-b.example",           // Demo Money Exchange B
@@ -173,11 +154,11 @@ let KuwaitExchangeCompanies = pack_array(
 EmailEvents
 | where Timestamp > ago(24h)
 | where Subject has_any (CurrencyTerms) or Body has_any (CurrencyTerms)
-| extend 
+| extend
     ExchangeRates = extract_all(@"([0-9]+\.?[0-9]*)\s*(?:KWD|USD|EUR|AED|SAR)", Body),
     SenderDomain = tostring(split(SenderFromAddress, "@")[1]),
     IsLegitimateExchanger = SenderDomain in (KuwaitExchangeCompanies)
-| extend 
+| extend
     SuspiciousOffers = case(
         Body has_any ("best rate", "special rate", "سعر خاص", "أفضل سعر"), "Special rate offer",
         Body has_any ("black market", "unofficial rate", "غير رسمي", "سوق سوداء"), "Unofficial exchange",
@@ -189,12 +170,12 @@ EmailEvents
     RiskLevel = case(
         SuspiciousOffers == "Unofficial exchange" or SuspiciousOffers == "Cash-only exchange", "Critical",
         SuspiciousOffers == "Special rate offer" and not(IsLegitimateExchanger), "High",
-        SuspiciousOffers == "Cryptocurrency exchange", "High", 
+        SuspiciousOffers == "Cryptocurrency exchange", "High",
         SuspiciousOffers == "Urgency tactics", "Medium",
         "Low"
     )
 | where array_length(ExchangeRates) > 0 and SuspiciousOffers != "Normal exchange"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -205,17 +186,12 @@ EmailEvents
     ThreatTypes,
     DeliveryLocation
 | order by Timestamp desc
-```
 
----
-
-## Real Estate and Investment Scams
-
-### Kuwait Real Estate Investment Fraud
-**Description**: Monitors for real estate investment scams targeting Kuwait market
-
-```kql
-// Kuwait Real Estate Investment Fraud Detection
+// 4. Property offers
+// An offer in one of sixteen areas of Kuwait with a sure return, a deadline, cash only, or several links
+// from abroad. The signs are added up in one score.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let KuwaitAreas = pack_array(
     "salmiya", "السالمية", "hawally", "حولي", "jahra", "الجهراء",
     "ahmadi", "الأحمدي", "farwaniya", "الفروانية", "mubarak al-kabeer", "مبارك الكبير",
@@ -224,7 +200,7 @@ let KuwaitAreas = pack_array(
     "mishref", "مشرف", "bayan", "بيان", "surra", "السرة", "yarmouk", "اليرموك"
 );
 let RealEstateTerms = pack_array(
-    "property investment", "استثمار عقاري", "real estate", "عقارات", 
+    "property investment", "استثمار عقاري", "real estate", "عقارات",
     "apartment", "شقة", "villa", "فيلا", "land", "أرض", "plot", "قطعة",
     "rent", "إيجار", "buy", "شراء", "sell", "بيع", "lease", "تأجير",
     "mortgage", "رهن عقاري", "down payment", "دفعة مقدمة", "installments", "أقساط",
@@ -234,11 +210,11 @@ EmailEvents
 | where Timestamp > ago(7d)
 | where Subject has_any (RealEstateTerms) or Body has_any (RealEstateTerms)
 | where Subject has_any (KuwaitAreas) or Body has_any (KuwaitAreas)
-| extend 
+| extend
     PropertyArea = case(
         Body has_any ("salmiya", "السالمية"), "Salmiya",
         Body has_any ("hawally", "حولي"), "Hawally",
-        Body has_any ("jahra", "الجهراء"), "Jahra", 
+        Body has_any ("jahra", "الجهراء"), "Jahra",
         Body has_any ("ahmadi", "الأحمدي"), "Ahmadi",
         Body has_any ("farwaniya", "الفروانية"), "Farwaniya",
         Body has_any ("kuwait city", "مدينة الكويت"), "Kuwait City",
@@ -255,7 +231,7 @@ EmailEvents
     SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | mv-expand FraudIndicator = FraudIndicators
 | where isnotempty(FraudIndicator)
-| extend 
+| extend
     RiskScore = case(
         FraudIndicator == "Guaranteed returns", 4,
         FraudIndicator == "Suspicious payment methods", 4,
@@ -263,19 +239,19 @@ EmailEvents
         FraudIndicator == "Urgency tactics", 2,
         1
     )
-| summarize 
+| summarize
     TotalRiskScore = sum(RiskScore),
     FraudTypes = make_set(FraudIndicator),
     make_set(PropertyArea)
     by Timestamp, SenderFromAddress, RecipientEmailAddress, Subject, UrlCount, ThreatTypes
-| extend 
+| extend
     OverallRisk = case(
         TotalRiskScore >= 8, "Critical",
         TotalRiskScore >= 5, "High",
-        TotalRiskScore >= 3, "Medium", 
+        TotalRiskScore >= 3, "Medium",
         "Low"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -287,37 +263,32 @@ EmailEvents
     UrlCount,
     ThreatTypes
 | order by TotalRiskScore desc, Timestamp desc
-```
 
----
-
-## Islamic Banking and Sharia Compliance
-
-### Islamic Banking Fraud Detection
-**Description**: Detects fraud targeting Islamic banking customers in Kuwait
-
-```kql
-// Islamic Banking and Sharia Compliance Fraud Detection
+// 5. Islamic finance
+// A message about murabaha, sukuk or takaful that promises a sure halal profit, claims a fatwa or
+// contradicts itself.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before IsLegitimateIslamicBank.
 let IslamicBankingTerms = pack_array(
     "islamic banking", "المصرفية الإسلامية", "sharia compliant", "متوافق مع الشريعة",
-    "murabaha", "مرابحة", "mudaraba", "مضاربة", "musharaka", "مشاركة", 
+    "murabaha", "مرابحة", "mudaraba", "مضاربة", "musharaka", "مشاركة",
     "ijara", "إجارة", "takaful", "تكافل", "sukuk", "صكوك",
     "halal investment", "استثمار حلال", "riba free", "خالي من الربا",
     "profit sharing", "تقاسم الأرباح", "sharia board", "هيئة الرقابة الشرعية"
 );
 let KuwaitIslamicBanks = pack_array(
     "demobank-c.example",            // Demo Bank C
-    "demobank-f.example",            // Demo Bank F  
+    "demobank-f.example",            // Demo Bank F
     "demobank-g.example",            // Demo Bank G
     "demobank-e.example"             // Demo Bank E (has Islamic services)
 );
 EmailEvents
-| where Timestamp > ago(7d)  
+| where Timestamp > ago(7d)
 | where Subject has_any (IslamicBankingTerms) or Body has_any (IslamicBankingTerms)
-| extend 
+| extend
     SenderDomain = tostring(split(SenderFromAddress, "@")[1]),
     IsLegitimateIslamicBank = SenderDomain in (KuwaitIslamicBanks)
-| extend 
+| extend
     IslamicFraudIndicators = pack_array(
         iff(Body has_any ("guaranteed halal profit", "ربح حلال مضمون"), "Guaranteed Islamic profit claims", ""),
         iff(Body has_any ("fatwa approved", "معتمد بفتوى") and not(IsLegitimateIslamicBank), "False fatwa claims", ""),
@@ -334,14 +305,14 @@ EmailEvents
     )
 | mv-expand IslamicFraudIndicator = IslamicFraudIndicators
 | where isnotempty(IslamicFraudIndicator)
-| extend 
+| extend
     ReligiousRisk = case(
         IslamicFraudIndicator == "Contradictory concepts", "Critical - Religious contradiction",
         IslamicFraudIndicator == "False fatwa claims", "High - Religious authority abuse",
         IslamicFraudIndicator == "Perfect compliance claims", "Medium - Unrealistic claims",
         "Low - General Islamic banking fraud"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -352,17 +323,12 @@ EmailEvents
     IsLegitimateIslamicBank,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Central Bank of Kuwait (CBK) Targeting
-
-### CBK Impersonation and Regulatory Fraud
-**Description**: Detects impersonation of Central Bank of Kuwait
-
-```kql
-// Central Bank of Kuwait (CBK) Impersonation Detection
+// 6. In the name of the Central Bank
+// A sender or a subject that speaks for the Central Bank of Kuwait without coming from cbk.gov.kw, with a
+// link, an attachment or a request to sign in.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let CBKTerms = pack_array(
     "central bank", "البنك المركزي", "CBK", "governor", "محافظ البنك",
     "monetary policy", "السياسة النقدية", "banking regulation", "تنظيم المصارف",
@@ -376,7 +342,7 @@ EmailEvents
     or Subject has_any ("central bank of kuwait", "البنك المركزي الكويتي")
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain == "cbk.gov.kw")  // Focus on non-legitimate CBK communications
-| extend 
+| extend
     CBKImpersonationType = case(
         SenderDisplayName contains "governor" or Subject contains "governor", "Governor impersonation",
         SenderDisplayName contains "central bank" or Subject contains "central bank", "CBK institution impersonation",
@@ -397,9 +363,9 @@ EmailEvents
         iff(not(SenderFromAddress endswith ".kw"), "Non-Kuwait sender", ""),
         iff(Subject has_any ("click", "login", "verify", "انقر", "تسجيل دخول"), "Action required", "")
     )
-| mv-expand SuspiciousElement = SuspiciousElements  
+| mv-expand SuspiciousElement = SuspiciousElements
 | where isnotempty(SuspiciousElement)
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     SenderDisplayName,
@@ -412,20 +378,16 @@ EmailEvents
     UrlCount,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Financial Quarter and Fiscal Year Attacks
-
-### Kuwait Financial Cycle Targeting
-**Description**: Detects attacks timed around Kuwait's financial quarters and fiscal year
-
-```kql
-// Kuwait Financial Cycle and Quarter-End Targeting
+// 7. The end of the quarter
+// Mail to finance and audit staff about an urgent payment, audit findings or a budget, in the last month of
+// a quarter.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before TimingSuspicion and before
+// FiscalPressure.
 let KuwaitFiscalTerms = pack_array(
     "fiscal year", "السنة المالية", "financial year", "سنة مالية",
-    "quarter end", "نهاية الربع", "year end", "نهاية العام", 
+    "quarter end", "نهاية الربع", "year end", "نهاية العام",
     "budget", "الميزانية", "audit", "مراجعة", "compliance", "الامتثال",
     "annual report", "التقرير السنوي", "financial statement", "البيان المالي",
     "closing", "الإغلاق", "consolidation", "التوحيد", "reconciliation", "التسوية"
@@ -435,7 +397,7 @@ EmailEvents
 | where Subject has_any (KuwaitFiscalTerms) or Body has_any (KuwaitFiscalTerms)
 | where RecipientEmailAddress has_any ("finance", "accounting", "audit", "cfo", "مالية", "محاسبة")
     or SenderDisplayName has_any ("Finance", "CFO", "Audit", "مدير مالي", "محاسب رئيسي")
-| extend 
+| extend
     CurrentMonth = datetime_part("month", Timestamp),
     TimingSuspicion = case(
         CurrentMonth in (3, 6, 9, 12), "Quarter end timing - High risk period",
@@ -456,7 +418,7 @@ EmailEvents
         "Low"
     )
 | where TimingSuspicion != "Regular timing" or FinancialRisk contains "Critical"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -467,26 +429,3 @@ EmailEvents
     ThreatTypes,
     AttachmentCount
 | order by Timestamp desc
-```
-
----
-
-## Usage Guidelines
-
-### Deployment Recommendations
-1. **Start with banking domain monitoring** - Deploy the first query for immediate phishing protection
-2. **Add CBK impersonation detection** - Critical for regulatory compliance
-3. **Implement during fiscal periods** - Deploy fiscal cycle queries during quarter-ends
-4. **Monitor Islamic banking** - Important for Kuwait's Islamic finance sector
-
-### Customization Tips
-- Update bank domain lists with your organization's banking partners
-- Adjust Arabic translations based on local dialects
-- Modify risk scoring based on your organization's risk appetite
-- Add additional Kuwait-specific financial institutions
-
-### Integration Notes
-- Export high-risk findings to SIEM for correlation
-- Create automated responses for critical CBK impersonation attempts
-- Generate weekly reports during fiscal periods
-- Share intelligence with local financial sector security teams

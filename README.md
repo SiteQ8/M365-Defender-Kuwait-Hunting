@@ -1,269 +1,199 @@
+<!-- logo -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="about/logo-dark.svg">
+    <img src="about/logo.svg" height="84" alt="M365-Defender-Kuwait-Hunting">
+  </picture>
+</p>
+<!-- /logo -->
+
 # M365-Defender-Kuwait-Hunting
 
-## Microsoft 365 Defender Advanced Hunting Queries for Kuwait Cybersecurity
+Fraud aimed at Kuwait knows Kuwait. It writes in the name of a ministry or a bank, it uses Ramadan and the national days, and it mixes Arabic with English. These fifty queries look for it in Microsoft Defender XDR and Microsoft Sentinel. Some of them look for the Civil ID, the IBAN and the phone number where they should not be, and others for sign-ins at hours and from places that do not fit a workplace in Kuwait.
 
-[![GitHub stars](https://img.shields.io/github/stars/SiteQ8/M365-Defender-Kuwait-Hunting.svg)](https://github.com/SiteQ8/M365-Defender-Kuwait-Hunting/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/SiteQ8/M365-Defender-Kuwait-Hunting.svg)](https://github.com/SiteQ8/M365-Defender-Kuwait-Hunting/network)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Kuwait SOC](https://img.shields.io/badge/Kuwait-SOC%20Ready-green.svg)](https://www.cbk.gov.kw/)
+The general set, for ATMs, roles and shared files, is in [M365-Defender-Hunting](https://github.com/SiteQ8/M365-Defender-Hunting).
 
-> **Comprehensive collection of Microsoft 365 Defender Advanced Hunting queries specifically designed for Kuwait's cybersecurity landscape, featuring Civil ID detection, Arabic language analysis, and regional threat intelligence patterns.**
+## Before the first run
 
----
+**Most of these queries stop with an error as they are written.** The comment above each one says what to change, and with that change every query passes Microsoft's KQL parser. The same few points come back again and again:
 
-## About the Author
+| What to change | Why |
+|---|---|
+| Write `Subject` for `Body`, in 37 queries | Advanced hunting keeps the subject of a message and never its text. `EmailEvents` has no column named `Body` |
+| Start a new `\| extend` where the comment says | A column cannot be used in the same `extend` that makes it |
+| Put round brackets around the pattern in `extract_all` | It returns only what is inside a group |
+| `SA`, `AE` and `CN` for Saudi Arabia, the Emirates and China | The sign-in log writes a country as two letters |
+| Your own names for those that end in `.example` | The banks, phone companies and apps in the lists are invented |
+| The address ranges of your own providers | Those in the file are examples. The real ones are in the RIPE database |
+| The holidays and the months of Ramadan | They are those of 2025, and some are wrong |
 
-**Ali AlEnezi**  
-🔒 Kuwait  
-🎓 SANS/GIAC Certified Security Professional 
+To search the text of a message or a file, use a policy in Microsoft Purview. It reads the text, and the patterns for the Civil ID and the IBAN serve there too.
 
-- Email: [site@hotmail.com](mailto:site@hotmail.com)
-- LinkedIn: [linkedin.com/in/alenizi](https://www.linkedin.com/in/alenizi/)
-- Location: Kuwait
-- Expertise: SOC Operations, Threat Hunting, Microsoft 365 Security
+## Run one
 
----
+Each file holds several queries with an empty line between them. Paste the whole file into Advanced hunting in the [Defender portal](https://security.microsoft.com), put the cursor in one query and run it. In Microsoft Sentinel the place is called Logs.
 
-## What Makes This Repository Special
+The queries on mail need Defender for Office 365, those on files and working hours need Defender for Cloud Apps, and those on sign-ins need the Entra log in a Microsoft Sentinel workspace. The pack for the Civil ID also reads Defender for Endpoint. Security Reader is enough to run them, with Microsoft Sentinel Reader for the sign-ins. They read and change nothing.
 
-### **Kuwait-Specific Intelligence**
-- **Civil ID Detection** with proper regex validation and privacy masking
-- **Kuwait IBAN, Phone Numbers, Passport** pattern recognition
-- **Arabic Language Analysis** for social engineering detection
-- **Kuwait Business Hours & Holiday** anomaly detection
-- **Local Banking, Government, Telecom** targeting patterns
+## The queries
 
-### **Financial Sector Focus**
-- **Stock exchange** targeting detection
-- **Kuwait Dinar exchange rate** manipulation monitoring
-- **Islamic Banking** fraud detection
-- **Real Estate Investment** scam patterns for Kuwait market
+### [The language of the message](Arabic-Language-Analysis.kql)
 
-### **Cultural Intelligence**
-- **Ramadan, Eid, Islamic holidays** themed attack detection
-- **Arabic-English mixed communications** analysis
-- **Cultural targeting** patterns and social engineering
-- **Kuwait National Day** and cultural event correlation
+Reads mail.
 
----
+| Query | What it finds |
+|---|---|
+| Arabic mail that presses the reader | Arabic mail that hurries the reader, asks for a click and carries several links, or speaks for a bank or a ministry without coming from one. |
+| An Arabic greeting, an English instruction | The two languages mixed the way fraud mixes them: a greeting in Arabic and a click in English, a religious phrase next to a prize, or Arabic in Latin letters such as inshallah. |
+| Letters that imitate others | A character that turns the direction of the text, too many diacritics, or Arabic and Latin letters that look alike. |
+| Arabic words in the name of a site | A link whose domain mixes Arabic and Latin letters, or has the Arabic word for bank, Kuwait or government outside the country. |
+| Kuwaiti dialect from outside Kuwait | Kuwaiti words (شلونك and وايد) or customs such as the diwaniya and the gergaian, in a message that does not come from a .kw address. |
+| Hidden marks that turn the text | The invisible characters that set the direction of the text, next to banking words, links or a call to click. They can hide the true end of a name. |
 
-## Quick Start for Kuwait SOCs
+### [Banks, the market and the dinar](Kuwait-Banking-Threats.kql)
 
-### **Prerequisites**
-- Microsoft 365 Defender with Advanced Hunting access
-- Security Reader or Security Operator role minimum
-- Basic knowledge of KQL (Kusto Query Language)
+Reads mail.
 
-### **Essential Kuwait Queries**
+| Query | What it finds |
+|---|---|
+| Links that borrow the name of a bank | Delivered mail with a link to a bank on your list, or to any .kw name with the word bank in it, that also hurries the reader or comes from another domain. |
+| Tips and threats about shares | A message about trading that promises a sure return, warns of a margin call or sets a deadline. |
+| Offers on the dinar | An amount in dinars or another currency with a special rate, the black market, cash only or bitcoin. |
+| Property offers | An offer in one of sixteen areas of Kuwait with a sure return, a deadline, cash only, or several links from abroad. The signs are added up in one score. |
+| Islamic finance | A message about murabaha, sukuk or takaful that promises a sure halal profit, claims a fatwa or contradicts itself. |
+| In the name of the Central Bank | A sender or a subject that speaks for the Central Bank of Kuwait without coming from cbk.gov.kw, with a link, an attachment or a request to sign in. |
+| The end of the quarter | Mail to finance and audit staff about an urgent payment, audit findings or a budget, in the last month of a quarter. |
 
-The bank, telecom and company names and the `.example` domains in these queries are fictional placeholders. Put your own organisation's domains and brand keywords in their place before you run them.
+### [Holidays, charity and customs](Kuwait-Cultural-Attacks.kql)
 
-```kql
-# 🆔 Detect Kuwait Civil IDs in emails
-EmailEvents
-| where Timestamp > ago(24h)
-| extend CivilIDs = extract_all(@"(?:^|[^\d])([0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{6})(?:[^\d]|$)", Body)
-| where array_length(CivilIDs) > 0
+Reads mail.
 
-# 🏦 Monitor Kuwait banking domains for phishing
-EmailUrlInfo 
-| where Url has_any ("demobank-a.example", "demobank-b.example", "demobank-c.example", "cbk.gov.kw")
-| join EmailEvents on NetworkMessageId
+| Query | What it finds |
+|---|---|
+| Ramadan, Eid and Hajj | Mail from outside .kw that uses a holiday and carries several links, an attachment, a deadline, a charity or a prize. |
+| Zakat and charity | An appeal for zakat, orphans or a mosque with a deadline, cash only, bitcoin, or more than five links. |
+| The national days | A patriotic theme with a prize, a benefit, a discount or a survey, or a sender who speaks for the government from an outside address. |
+| Pressure in the name of religion | Arabic mail that promises a reward from God, speaks of duty or sin, and hurries the reader. |
+| Campaigns by season | How many such messages each sender sent in each season, and to how many people. |
+| Family honour and falling behind | Mail that plays on the honour of the family, on losing a tradition or on being late to a technology. |
 
-# 📱 Detect Kuwait phone numbers
-EmailEvents 
-| extend KuwaitPhones = extract_all(@"(?:\+965|965)?\s*([2569]\d{7})", Body)
-| where array_length(KuwaitPhones) > 0
-```
+### [Place and time](Kuwait-Geolocation-Anomalies.kql)
 
----
+Reads the sign-in log, and the activity in SharePoint, OneDrive and Exchange.
 
-## Repository Structure
+| Query | What it finds |
+|---|---|
+| Sign-ins from outside | Successful sign-ins by country and address range, with those from abroad at the top. |
+| Outside working hours | Downloads, mail reading, sending and changes to files at night, or on Friday and Saturday. |
+| From one country to another | The same person in two countries within twelve hours, and how likely the journey is. |
+| VPN and proxies | Sign-ins whose country and address range do not agree, and those from a place you have named as a VPN. |
+| Changes of provider | People who sign in from more than two providers in a week, or from a business line at night. |
+| From the Gulf and beyond | Thirty days of sign-ins from other countries, by region, with administrators marked. |
+| On public holidays | Downloads, sending and changes to files on a public holiday, or at the weekend outside working hours. |
 
-```
-M365-Defender-Kuwait-Hunting/
-├── 📄 README.md
-├── 📄 LICENSE
-├── 📁 kuwait-specific/
-│   ├── 🆔 civil-id-detection.kql
-│   ├── 🏦 banking-threats.kql
-│   ├── 📱 telecom-impersonation.kql
-│   ├── 🏛️ government-targeting.kql
-│   ├── 🕌 cultural-attacks.kql
-│   └── 🌍 geolocation-anomalies.kql
-├── 📁 general-hunting/
-│   ├── 📧 email-security.kql
-│   ├── 🔐 identity-security.kql
-│   ├── ☁️ cloud-applications.kql
-│   └── 🖥️ endpoint-security.kql
-├── 📁 arabic-analysis/
-│   ├── 🔤 arabic-keywords.kql
-│   ├── 📝 mixed-language-analysis.kql
-│   └── 🎯 social-engineering-arabic.kql
-├── 📁 automation/
-│   ├── 🔧 deploy-queries.ps1
-│   ├── 📊 generate-reports.ps1
-│   └── ⚙️ manage-rules.ps1
-└── 📁 documentation/
-    ├── 📖 deployment-guide.md
-    ├── 🎓 training-materials.md
-    └── 🔧 customization-guide.md
-```
+### [Ministries and public bodies](Kuwait-Government-Targeting.kql)
 
----
+Reads mail.
 
-## Featured Query Categories
+| Query | What it finds |
+|---|---|
+| Links that borrow a government name | Delivered mail with a link that looks like a government site and is not one. |
+| Ministry of Interior | A residence permit, a visa, a fine or a deportation, from a sender outside gov.kw who uses the name of the ministry and hurries the reader. |
+| Civil ID and certificates | Mail about the Civil ID or a certificate that does not come from paci.gov.kw. A request to update or verify scores higher. |
+| Customs | A parcel that is held or a duty to pay, from a sender outside gov.kw who speaks for Customs. |
+| The Municipality | Building permits, trade licences and fines from a sender outside gov.kw. |
+| Work permits | Work permits, transfers of sponsorship and threats of a work ban from a sender outside gov.kw. |
+| Government services online | The government portal, the mobile ID or an electronic signature, from any address but e.gov.kw, with a request to sign in or verify. |
+| All of them, by sender | Seven days of such messages counted for each sender and public body, with the tactics they used. |
 
-### **Personal Data Protection**
-| Query | Purpose | Compliance |
-|-------|---------|------------|
-| `civil-id-detection.kql` | Kuwait Civil ID exposure | Kuwait Data Protection Law |
-| `passport-detection.kql` | Kuwait passport leakage | Privacy regulations |
-| `employment-docs.kql` | Salary certificates, work permits | Labor law compliance |
+### [Personal data](Kuwait-PII-Detection-Queries.kql)
 
-### **Financial Security**
-| Query | Purpose | Target |
-|-------|---------|--------|
-| `kuwait-iban.kql` | IBAN exposure detection | Banking |
-| `exchange-targeting.kql` | Stock market fraud | Investment |
-| `dinar-exchange.kql` | Currency manipulation | Forex |
+Reads mail, and the activity in SharePoint, OneDrive and Exchange.
 
-### **Critical Infrastructure**
-| Query | Purpose | Organization |
-|-------|---------|--------------|
-| `government-impersonation.kql` | Gov domain abuse | Government |
-| `cbk-targeting.kql` | Central Bank threats | Banking |
-| `oil-sector.kql` | Energy sector targeting | Demo Energy Co A, B, C |
+| Query | What it finds |
+|---|---|
+| Civil ID in mail | Twelve digits with a valid birth date inside, in a message that mentions an ID. |
+| Civil ID in the name of a file | The same digits in the record of a download, an upload or a change in SharePoint and OneDrive. It sees the name and the path of the file, not what is inside it. |
+| Passport numbers | One or two letters and seven or eight digits, in a message that mentions a passport or a journey. Other reference numbers have the same shape. |
+| Phone numbers | Eight digits that begin with 2, 5, 6 or 9, with or without 965. |
+| IBAN | A Kuwaiti IBAN: KW, two digits, and twenty six letters and digits, four of which name the bank. |
+| Salary certificates and permits | A salary certificate, a work permit or a residence permit, with an attachment or from abroad. |
+| All of them in one message | A count of each kind of number in every message, with a score in which the Civil ID weighs most. |
+| Old personal data | Meant to list files with personal data that are older than six months. |
 
-### **Cultural Intelligence**
-| Query | Purpose | Context |
-|-------|---------|---------|
-| `ramadan-attacks.kql` | Holiday-themed threats | Islamic calendar |
-| `arabic-analysis.kql` | Arabic content threats | Language targeting |
-| `cultural-events.kql` | National day targeting | Kuwait celebrations |
+### [Phone and internet](Kuwait-Telecom-Impersonation.kql)
 
----
+Reads mail.
 
-## Real-World Impact
+| Query | What it finds |
+|---|---|
+| A provider that is not one | A bill, a renewal or a prize under the name of a provider, from a domain that is not theirs. |
+| SIM swap and number change | Mail about a SIM swap, a change of number or a code that opens a locked phone, with the Kuwaiti mobile numbers in it. |
+| Routers and DNS | An offer of more speed, a new router or a change of DNS settings. The last one can send every device in a house to the attacker. |
+| Messaging and local apps | WhatsApp, Instagram, Snapchat or a local app in the subject, with a suspended account, a verification or a prize. |
+| The ministry and the regulator | Licences, spectrum and fines in the name of the Ministry of Communications or CITRA, from another address. |
+| Cables, towers and data centres | Mail about an attack, an outage or maintenance at a named site in Kuwait. |
+| All of them, by sender | Seven days of telecom messages counted for each sender, leaving out the domains of the providers. |
 
-### **Community Adoption**
-- **30+ Organizations** using these queries in Kuwait
-- **500+ Threats** detected and mitigated
-- **80% Reduction** in false positives for Kuwait context
-- **200% Improvement** in regional threat detection
+### [The Civil ID everywhere](PACI-test.kql)
 
-### **Coverage Metrics**
-- **150+ Hunting Queries** across all categories
-- **25+ Kuwait-Specific** threat patterns
-- **Complete MITRE ATT&CK** framework coverage
-- **Arabic Language** analysis capabilities
+One long query that looks for the number in subject lines, attachment names, links, cloud activity, command lines, file names and addresses. It is the only one here that works out the check digit.
 
----
+## How a Civil ID is built
 
-## PowerShell Automation
+| Digits | Meaning |
+|---|---|
+| 1 | The century: 2 for the years from 1900, 3 for the years from 2000 |
+| 2 to 7 | The birth date: two digits each for the year, the month and the day |
+| 8 to 11 | A serial number |
+| 12 | A check digit, worked out from the other eleven |
 
-### **Quick Deployment**
-```powershell
-# Deploy Kuwait-specific queries
-.\automation\deploy-queries.ps1 -QueryPath "kuwait-specific" -Environment "Production"
+The century, the date and the last digit all have to fit, and among random numbers of twelve digits about one in fifteen hundred does. A match that fits deserves a look.
 
-# Generate Kuwait threat report
-.\automation\generate-reports.ps1 -ReportType "Kuwait-Weekly" -Format "PDF"
+## Before you act on a match
 
-# Update Civil ID patterns
-.\automation\update-patterns.ps1 -PatternType "CivilID" -Region "Kuwait"
-```
+- Honest messages use these words too. A bank does write about murabaha, and a colleague does say شلونك. Look at the sender first.
+- The number is masked in the answer and the subject line beside it is not. Take `Subject` out of the last `project` when others will see the result.
+- These queries were read by a parser, not run on a live tenant. Try them on a day whose mail you know.
 
-### **SIEM Integration**
-- **Splunk** - Kuwait threat intelligence dashboards
-- **QRadar** - Arabic content analysis rules
-- **Azure Sentinel** - Kuwait geolocation workbooks
-- **Microsoft Sentinel** - Cultural event correlation
+<!-- about -->
+## The author and the book
 
----
+<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-## Training & Resources
+M365-Defender-Kuwait-Hunting is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-### **SOC Analyst Training**
-- **Kuwait Threat Landscape** overview
-- **Civil ID Detection** best practices  
-- **Arabic Language** threat analysis
-- **Financial Sector** specific threats
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). Ramadan and the holidays move every year and fraud finds new words, so the lists are updated here first and the examples in the book are taken from them. It adds:
 
-### **Quick Reference**
-- **[Kuwait Cyber Threats](documentation/kuwait-threats.md)**
-- **[Customization Guide](documentation/customization.md)**
-- **[Performance Tips](documentation/performance.md)**
-- **[Incident Playbooks](documentation/playbooks.md)**
+- How a Civil ID is built, and how its date and its last digit set it apart from most other numbers of twelve digits (chapter 10, Data Protection and Privacy Engineering)
+- Working hours, the Friday and Saturday weekend and the holidays as the baseline for an alert on a sign-in (chapter 19, Security Operations, Threat Intelligence and Incident Response)
+- The Arabic wording of fraud as it arrives in messages, from urgency to zakat to the renewal of a residence permit (chapter 21, People, Culture and Workforce)
 
----
+<br clear="both">
 
-## Community Contribution
+<div dir="rtl">
 
-### **How to Contribute**
-1. **Fork** this repository
-2. **Create** feature branch: `git checkout -b kuwait-banking-queries`
-3. **Add** your query with documentation
-4. **Test** in your environment for 7 days minimum
-5. **Submit** pull request with sample outputs
+## عن الأداة والكتاب
 
-### **Contribution Guidelines**
-- Include MITRE ATT&CK mapping
-- Provide Kuwait context explanation
-- Add false positive analysis
-- Test with Arabic and English content
-- Document performance benchmarks
+<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
----
+خمسون استعلاما بلغة KQL تبحث في سجلات Microsoft Defender وMicrosoft Sentinel عن الاحتيال الموجه إلى الكويت، من رسالة باسم وزارة أو بنك إلى رقم مدني ظهر في غير مكانه.
 
-## Support & Services
+أعدها [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
 
-### **Community Support**
-- **GitHub Issues** - Bug reports and features
-- **Email** - [site@hotmail.com](mailto:site@hotmail.com)
-- **LinkedIn** - [Ali AlEnezi](https://linkedin.com/in/alenizi)
+تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
 
-### **Professional Services**
-**Available for Kuwait Organizations:**
-- Custom query development
-- SOC team training
-- Implementation consulting
-- Incident response support
+تتغير مواعيد رمضان والأعياد كل عام وتظهر ألفاظ جديدة في رسائل الاحتيال، فتحدث القوائم هنا أولا ثم تؤخذ منها أمثلة الكتاب.
 
----
+- تركيب الرقم المدني وخانة التحقق فيه، وهما ما يميزه عن أغلب الأرقام المكونة من 12 خانة (الفصل 11، أمن البيانات والخصوصية)
+- دوام العمل وعطلة الجمعة والسبت والأعياد حين تصبح قاعدة لإنذار عن دخول في غير وقته (الفصل 14، مراقبة الأمن والعمليات الأمنية)
+- ألفاظ الاحتيال بالعربية كما ترد في الرسائل، من الاستعجال إلى الزكاة إلى تجديد الإقامة (الفصل 17، العنصر البشري والتوعية الأمنية)
 
-## Legal & Compliance
+<br clear="both">
 
-### **Kuwait Data Protection**
-- ✅ **Personal Data Masking** - Automatic Civil ID anonymization
-- ✅ **Privacy Protection** - Configurable data retention
-- ✅ **Audit Trails** - Complete investigation logging
-- ✅ **Legal Compliance** - Kuwait cybersecurity law adherence
-
-### **Usage Guidelines**
-- **Authorized Use Only** - Own or permitted environments
-- **Proper Documentation** - Maintain incident records
-- **Responsible Disclosure** - Report through proper channels
-- **Local Law Compliance** - Adhere to Kuwait regulations
-
----
+</div>
+<!-- /about -->
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-**Protecting Kuwait's Digital Infrastructure Through Advanced Threat Hunting**
-
-*Microsoft 365 Defender hunting queries designed specifically for Kuwait's cybersecurity needs*
-
-**Built in Kuwait 🇰🇼 | Maintained by Ali AlEnezi**
-
----
-
-*Last Updated: September 28, 2025*  
-*Version: 1.0*  
-*Total Queries: 150+*  
-*Kuwait-Specific Patterns: 25+*  
-*Languages: English, العربية*
+MIT, see [LICENSE](LICENSE).

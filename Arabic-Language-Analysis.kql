@@ -1,26 +1,16 @@
-// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
-// Any company names and .example domains in this file are fictional placeholders.
-# Arabic Language Analysis and Mixed Language Detection
+// The language of the message
+// Six queries on Arabic text, on Arabic mixed with English, and on letters that are not what they seem.
+// An empty line separates one query from the next: put the cursor in the one you want and run it.
 
-## Overview
-Advanced hunting queries for analyzing Arabic language content, detecting mixed Arabic-English communications, and identifying Arabic-specific social engineering patterns in Microsoft 365 environments.
-
-**Author**: Ali AlEnezi  
-**Email**: site@hotmail.com  
-**LinkedIn**: linkedin.com/in/alenizi  
-
----
-
-## Arabic Content Detection and Analysis
-
-### Arabic Language Email Content Analysis
-**Description**: Detects and analyzes Arabic language content in email communications
-
-```kql
-// Arabic Language Content Detection and Analysis
+// 1. Arabic mail that presses the reader
+// Arabic mail that hurries the reader, asks for a click and carries several links, or speaks for a bank or a
+// ministry without coming from one.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. extract_all needs a group: put round brackets around the whole
+// pattern. Start a new | extend before TotalWords and before ArabicPercentage.
 EmailEvents
 | where Timestamp > ago(24h)
-| extend 
+| extend
     // Detect Arabic characters in subject and body
     HasArabicSubject = Subject matches regex @"[\u0600-\u06FF]",
     HasArabicBody = Body matches regex @"[\u0600-\u06FF]",
@@ -32,7 +22,7 @@ EmailEvents
     EnglishWordsSubject = array_length(extract_all(@"\b[A-Za-z]+\b", Subject)),
     EnglishWordsBody = array_length(extract_all(@"\b[A-Za-z]+\b", Body))
 | where HasArabicSubject or HasArabicBody  // Focus on content with Arabic text
-| extend 
+| extend
     TotalArabicWords = ArabicWordsSubject + ArabicWordsBody,
     TotalEnglishWords = EnglishWordsSubject + EnglishWordsBody,
     TotalWords = TotalArabicWords + TotalEnglishWords,
@@ -41,7 +31,7 @@ EmailEvents
         HasArabicSubject and HasArabicBody and not(HasEnglishSubject) and not(HasEnglishBody), "Arabic Only",
         HasEnglishSubject and HasEnglishBody and not(HasArabicSubject) and not(HasArabicBody), "English Only",
         HasArabicSubject and HasArabicBody and HasEnglishSubject and HasEnglishBody, "Mixed Arabic-English",
-        HasArabicSubject and not(HasArabicBody), "Arabic Subject Only", 
+        HasArabicSubject and not(HasArabicBody), "Arabic Subject Only",
         HasArabicBody and not(HasArabicSubject), "Arabic Body Only",
         "Other Pattern"
     ),
@@ -55,7 +45,7 @@ EmailEvents
     )
 | mv-expand ArabicThreatKeyword = ArabicThreatKeywords
 | where isnotempty(ArabicThreatKeyword)
-| extend 
+| extend
     SuspicionLevel = case(
         LanguagePattern == "Mixed Arabic-English" and ArabicThreatKeyword == "Arabic urgency", "High - Mixed language urgency",
         ArabicThreatKeyword == "Arabic action words" and UrlCount > 2, "High - Arabic phishing attempt",
@@ -65,7 +55,7 @@ EmailEvents
         "Low - General Arabic content"
     )
 | where SuspicionLevel != "Low - General Arabic content"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -79,27 +69,23 @@ EmailEvents
     ThreatTypes,
     UrlCount
 | order by Timestamp desc
-```
 
----
-
-## Mixed Language Social Engineering Detection
-
-### Arabic-English Code-Switching Analysis
-**Description**: Analyzes mixed Arabic-English communications for social engineering patterns
-
-```kql
-// Arabic-English Mixed Language Social Engineering Detection
+// 2. An Arabic greeting, an English instruction
+// The two languages mixed the way fraud mixes them: a greeting in Arabic and a click in English, a religious
+// phrase next to a prize, or Arabic in Latin letters such as inshallah.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. extract_all needs a group: put round brackets around the whole
+// pattern.
 EmailEvents
 | where Timestamp > ago(24h)
-| extend 
+| extend
     HasArabic = Body matches regex @"[\u0600-\u06FF]",
     HasEnglish = Body matches regex @"[A-Za-z]",
     // Extract Arabic and English phrases
     ArabicPhrases = extract_all(@"[\u0600-\u06FF\s]+", Body),
     EnglishPhrases = extract_all(@"[A-Za-z\s]+", Body)
 | where HasArabic and HasEnglish  // Focus on mixed language content
-| extend 
+| extend
     // Analyze code-switching patterns
     StartsWithArabic = Body startswith_cs "[\u0600-\u06FF]",
     EndsWithEnglish = Body endswith_cs "[A-Za-z]",
@@ -110,7 +96,7 @@ EmailEvents
     SuspiciousMixedPatterns = pack_array(
         // Arabic greeting + English action
         iff(Body has_any ("السلام عليكم", "أهلا", "مرحبا") and Body has_any ("click", "download", "verify"), "Arabic greeting, English action", ""),
-        // English subject + Arabic urgency  
+        // English subject + Arabic urgency
         iff(not(Subject matches regex @"[\u0600-\u06FF]") and Body has_any ("عاجل", "فوري", "مهم جداً"), "English subject, Arabic urgency", ""),
         // Arabic authority + English instructions
         iff(Body has_any ("البنك", "الحكومة", "الوزارة") and Body has_any ("please click", "update your", "verify account"), "Arabic authority, English instructions", ""),
@@ -127,7 +113,7 @@ EmailEvents
     )
 | mv-expand SuspiciousPattern = SuspiciousMixedPatterns, TranslitPattern = TransliteratedArabic
 | where isnotempty(SuspiciousPattern) or isnotempty(TranslitPattern)
-| extend 
+| extend
     MixedLanguageRisk = case(
         SuspiciousPattern == "Arabic greeting, English action", "High - Cultural familiarity + action request",
         SuspiciousPattern == "Religious Arabic, English scam", "Critical - Religious manipulation + scam",
@@ -138,12 +124,12 @@ EmailEvents
     ),
     CulturalTargeting = case(
         Body has_any ("أخي", "أختي", "حبيبي") and Body has_any ("brother", "sister", "friend"), "Familial address targeting",
-        Body has_any ("الله", "النبي") and Body has_any ("god", "prophet", "blessed"), "Religious authority targeting", 
+        Body has_any ("الله", "النبي") and Body has_any ("god", "prophet", "blessed"), "Religious authority targeting",
         Body has_any ("الكويت", "الوطن") and Body has_any ("kuwait", "homeland", "country"), "Patriotic targeting",
         "General cultural references"
     )
 | where MixedLanguageRisk != "Low - General mixed language"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -156,21 +142,20 @@ EmailEvents
     EnglishSegments,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Arabic Script and Character Analysis
-
-### Arabic Script Manipulation Detection
-**Description**: Detects manipulation of Arabic script for phishing and impersonation
-
-```kql
-// Arabic Script and Character Manipulation Detection
+// 3. Letters that imitate others
+// A character that turns the direction of the text, too many diacritics, or Arabic and Latin letters that
+// look alike.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. extract_all needs a group: put round brackets around the whole
+// pattern. Take HasRepeatedChars out of both places: its pattern points back to its own group, and KQL does
+// not do that.
+// Keep in mind: The test for letters that look alike matches almost every message in two languages. Keep
+// HasDirectionOverride and leave SuspiciousHomographs out at first.
 EmailEvents
 | where Timestamp > ago(24h)
 | where Subject matches regex @"[\u0600-\u06FF]" or Body matches regex @"[\u0600-\u06FF]"
-| extend 
+| extend
     // Detect different Arabic character sets and variations
     HasArabicPresentation = Body matches regex @"[\uFB50-\uFDFF]",  // Arabic Presentation Forms-A
     HasArabicPresentationB = Body matches regex @"[\uFE70-\uFEFF]", // Arabic Presentation Forms-B
@@ -182,7 +167,7 @@ EmailEvents
     // Detect homograph attacks using similar-looking characters
     SuspiciousHomographs = pack_array(
         iff(Body contains "ا" and Body contains "l", "Arabic Alef + Latin L", ""),  // ا vs l
-        iff(Body contains "و" and Body contains "g", "Arabic Waw + Latin g", ""),   // و vs g  
+        iff(Body contains "و" and Body contains "g", "Arabic Waw + Latin g", ""),   // و vs g
         iff(Body contains "ر" and Body contains "r", "Arabic Ra + Latin r", ""),     // ر vs r
         iff(Body contains "ن" and Body contains "u", "Arabic Noon + Latin u", ""),   // ن vs u
         iff(Body contains "ه" and Body contains "o", "Arabic Ha + Latin o", "")      // ه vs o
@@ -196,10 +181,10 @@ EmailEvents
     HasDirectionOverride = Body matches regex @"[\u202D\u202E]"  // Direction Override characters
 | mv-expand SuspiciousHomograph = SuspiciousHomographs
 | where isnotempty(SuspiciousHomograph) or HasMixedDirections or ExcessiveDiacritics or HasDirectionOverride
-| extend 
+| extend
     ScriptManipulation = case(
         HasDirectionOverride, "Critical - Direction override manipulation",
-        SuspiciousHomograph != "", "High - Arabic-Latin homograph attack", 
+        SuspiciousHomograph != "", "High - Arabic-Latin homograph attack",
         HasMixedDirections and UrlCount > 0, "High - Mixed direction text with URLs",
         ExcessiveDiacritics, "Medium - Excessive diacritic marks",
         HasRepeatedChars, "Medium - Repeated character pattern",
@@ -212,7 +197,7 @@ EmailEvents
         "Medium - General impersonation risk"
     )
 | where ScriptManipulation != "Low - General script variation"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -225,17 +210,12 @@ EmailEvents
     HasDirectionOverride,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Arabic Keyboard Layout and Typosquatting
-
-### Arabic Keyboard Typosquatting Detection
-**Description**: Detects typosquatting attacks using Arabic keyboard layouts
-
-```kql
-// Arabic Keyboard Layout Typosquatting Detection
+// 4. Arabic words in the name of a site
+// A link whose domain mixes Arabic and Latin letters, or has the Arabic word for bank, Kuwait or government
+// outside the country.
+// Reads EmailUrlInfo and EmailEvents.
+// Keep in mind: KeyboardConfusion matches any Arabic subject next to an English domain. Leave it out.
 let ArabicKeyboardMap = datatable(ArabicChar:string, EnglishChar:string)
 [
     "ض", "q", "ص", "w", "ث", "e", "ق", "r", "ف", "t", "غ", "y", "ع", "u", "ه", "i", "خ", "o", "ح", "p",
@@ -247,7 +227,7 @@ EmailUrlInfo
 | extend Domain = tostring(parse_url(Url).Host)
 | where Domain has_any ("bank", "بنك", "gov", "حكومة") or Domain contains "kuwait" or Domain contains "الكويت"
 | join EmailEvents on NetworkMessageId
-| extend 
+| extend
     // Check for Arabic-English character substitution in domains
     SuspiciousDomainChars = pack_array(
         iff(Domain contains "ا" and Domain has_any (".com", ".org", ".net"), "Arabic in Latin domain", ""),
@@ -258,12 +238,12 @@ EmailUrlInfo
     // Check for keyboard layout confusion
     KeyboardConfusion = pack_array(
         iff(Domain contains "q" and Subject contains "ض", "Q/ض keyboard confusion", ""),
-        iff(Domain contains "w" and Subject contains "ص", "W/ص keyboard confusion", ""), 
+        iff(Domain contains "w" and Subject contains "ص", "W/ص keyboard confusion", ""),
         iff(Domain contains "s" and Subject contains "س", "S/س keyboard confusion", ""),
         iff(Domain contains "d" and Subject contains "ي", "D/ي keyboard confusion", ""),
         iff(Domain contains "f" and Subject contains "ب", "F/ب keyboard confusion", "")
     ),
-    // Arabic brand impersonation  
+    // Arabic brand impersonation
     ArabicBrandImpersonation = case(
         Domain contains "بنك" and not(Domain has_any (".kw", ".sa", ".ae")), "Arabic 'bank' in non-Arab TLD",
         Domain contains "الكويت" and not(Domain endswith ".kw"), "Arabic 'Kuwait' in non-KW domain",
@@ -273,16 +253,16 @@ EmailUrlInfo
     )
 | mv-expand SuspiciousDomainChar = SuspiciousDomainChars, KeyConfusion = KeyboardConfusion
 | where isnotempty(SuspiciousDomainChar) or isnotempty(KeyConfusion) or ArabicBrandImpersonation != "No Arabic brand impersonation"
-| extend 
+| extend
     TyposquattingRisk = case(
         ArabicBrandImpersonation != "No Arabic brand impersonation", "Critical - Arabic brand impersonation",
         SuspiciousDomainChar == "Mixed Arabic-Latin in domain", "High - Mixed script domain attack",
-        KeyConfusion != "", "Medium - Keyboard layout confusion", 
+        KeyConfusion != "", "Medium - Keyboard layout confusion",
         SuspiciousDomainChar != "", "Medium - Arabic character manipulation",
         "Low - General domain suspicion"
     )
 | where TyposquattingRisk != "Low - General domain suspicion"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -295,17 +275,13 @@ EmailUrlInfo
     TyposquattingRisk,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Arabic Regional Dialect Detection
-
-### Kuwait Arabic Dialect and Regional Targeting
-**Description**: Detects targeting using Kuwait-specific Arabic dialect and regional expressions
-
-```kql
-// Kuwait Arabic Dialect and Regional Expression Detection
+// 5. Kuwaiti dialect from outside Kuwait
+// Kuwaiti words (شلونك and وايد) or customs such as the diwaniya and the gergaian, in a message that does
+// not come from a .kw address.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before RegionalAuthenticity. Each of the three
+// lists ends with a comma before its bracket. Take the comma out.
 let KuwaitDialectTerms = pack_array(
     // Kuwait-specific terms
     "شلونك", "شلونج",                  // How are you (Kuwaiti)
@@ -339,7 +315,7 @@ EmailEvents
 | where Timestamp > ago(24h)
 | where Subject has_any (KuwaitDialectTerms) or Subject has_any (GulfRegionalTerms) or Subject has_any (KuwaitCulturalReferences)
     or Body has_any (KuwaitDialectTerms) or Body has_any (GulfRegionalTerms) or Body has_any (KuwaitCulturalReferences)
-| extend 
+| extend
     DialectCategory = case(
         Subject has_any (KuwaitDialectTerms) or Body has_any (KuwaitDialectTerms), "Kuwait Dialect",
         Subject has_any (GulfRegionalTerms) or Body has_any (GulfRegionalTerms), "Gulf Regional Dialect",
@@ -362,13 +338,13 @@ EmailEvents
     ),
     CulturalManipulation = case(
         LocalTargeting contains "Kuwait greeting" and Subject has_any ("bank", "government"), "High - Cultural familiarity + authority",
-        LocalTargeting contains "Kuwait culture" and Subject has_any ("prize", "money"), "High - Cultural targeting + financial scam", 
+        LocalTargeting contains "Kuwait culture" and Subject has_any ("prize", "money"), "High - Cultural targeting + financial scam",
         LocalTargeting contains "Gulf dialect + scam", "Medium - Regional targeting + scam",
         LocalTargeting contains "Affectionate terms", "Medium - Emotional manipulation",
         "Low - General cultural reference"
     )
 | where RegionalAuthenticity contains "Suspicious" or CulturalManipulation contains "High"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -380,21 +356,17 @@ EmailEvents
     ThreatTypes,
     UrlCount
 | order by Timestamp desc
-```
 
----
-
-## Arabic Text Direction and Formatting Attacks
-
-### Bidirectional Text and RTL Manipulation Detection  
-**Description**: Detects attacks using Arabic text direction and bidirectional formatting
-
-```kql
-// Arabic Bidirectional Text and RTL Manipulation Detection
+// 6. Hidden marks that turn the text
+// The invisible characters that set the direction of the text, next to banking words, links or a call to
+// click. They can hide the true end of a name.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. extract_all needs a group: put round brackets around the whole
+// pattern. Start a new | extend before SuspiciousBidiPatterns.
 EmailEvents
 | where Timestamp > ago(24h)
 | where Subject matches regex @"[\u0600-\u06FF]" or Body matches regex @"[\u0600-\u06FF]"
-| extend 
+| extend
     // Detect Unicode bidirectional control characters
     HasRTLOverride = Body contains "\u202E" or Subject contains "\u202E",      // Right-to-Left Override
     HasLTROverride = Body contains "\u202D" or Subject contains "\u202D",      // Left-to-Right Override
@@ -418,7 +390,7 @@ EmailEvents
     )
 | mv-expand SuspiciousBidiPattern = SuspiciousBidiPatterns
 | where isnotempty(SuspiciousBidiPattern) or BidiCharCount > 3
-| extend 
+| extend
     BidirectionalRisk = case(
         SuspiciousBidiPattern == "RTL override with banking terms", "Critical - Banking impersonation with RTL manipulation",
         SuspiciousBidiPattern == "Excessive bidi chars with URLs", "High - URL masking with bidi characters",
@@ -429,12 +401,12 @@ EmailEvents
     ),
     DirectionSpoofing = case(
         HasRTLOverride and not(Body matches regex @"[\u0600-\u06FF]{10,}"), "Possible RTL spoofing - limited Arabic content",
-        HasLTROverride and Body matches regex @"[\u0600-\u06FF]{20,}", "Possible LTR spoofing - extensive Arabic content", 
+        HasLTROverride and Body matches regex @"[\u0600-\u06FF]{20,}", "Possible LTR spoofing - extensive Arabic content",
         HasRTLEmbedding and EnglishArabicMixed, "Possible embedding spoofing - mixed content",
         "No apparent spoofing"
     )
 | where BidirectionalRisk != "Low - Normal bidirectional text"
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -448,26 +420,3 @@ EmailEvents
     ThreatTypes,
     UrlCount
 | order by Timestamp desc
-```
-
----
-
-## Usage Guidelines
-
-### Deployment Priorities
-1. **Arabic content analysis** - Deploy first for basic Arabic threat detection
-2. **Mixed language detection** - Critical for sophisticated social engineering
-3. **Script manipulation** - Important for advanced phishing detection  
-4. **Regional dialect analysis** - Valuable for local targeting identification
-
-### Customization Notes
-- Update Arabic keyword lists based on current threat intelligence
-- Add organization-specific Arabic terms and expressions
-- Adjust dialect detection for other GCC countries if needed
-- Monitor social media for emerging Arabic social engineering patterns
-
-### Performance Considerations
-- Arabic regex patterns can be computationally intensive
-- Consider sampling for large datasets to maintain performance
-- Use time-based filtering to focus on recent threats
-- Implement caching for frequently used Arabic pattern matches

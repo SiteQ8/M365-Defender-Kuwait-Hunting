@@ -1,23 +1,12 @@
-// Before you run these queries, put your own organisation's domains and brand keywords in the lists below.
-// Any company names and .example domains in this file are fictional placeholders.
-# Kuwait Government and Ministry Targeting Detection
+// Ministries and public bodies
+// Eight queries on messages that speak for a ministry or a public body from an address that is not theirs.
+// An empty line separates one query from the next: put the cursor in the one you want and run it.
 
-## Overview
-Advanced hunting queries to detect impersonation and targeting of Kuwait government entities, ministries, and official institutions.
-
-**Author**: Ali AlEnezi  
-**Email**: site@hotmail.com  
-**LinkedIn**: linkedin.com/in/alenizi  
-
----
-
-## Kuwait Government Domain Monitoring
-
-### Government Domain Impersonation Detection
-**Description**: Monitors for impersonation of Kuwait government domains and entities
-
-```kql
-// Kuwait Government Domain Impersonation Detection
+// 1. Links that borrow a government name
+// Delivered mail with a link that looks like a government site and is not one.
+// Reads EmailUrlInfo and EmailEvents.
+// Change first: The list is compared letter by letter, so www.cbk.gov.kw itself is reported as a fake. Write
+// IsLegitimateGov = Domain in (KuwaitGovDomains) or Domain endswith ".gov.kw".
 let KuwaitGovDomains = pack_array(
     "gov.kw",                        // Main government domain
     "cbk.gov.kw",                    // Central Bank of Kuwait
@@ -39,13 +28,13 @@ EmailUrlInfo
 | where Domain has_any (KuwaitGovDomains) or (Domain contains "gov" and Domain endswith ".kw")
 | join EmailEvents on NetworkMessageId
 | where DeliveryAction == "Delivered"
-| extend 
+| extend
     IsLegitimateGov = Domain in (KuwaitGovDomains),
     GovernmentEntity = case(
         Domain contains "cbk", "Central Bank of Kuwait",
         Domain contains "mof", "Ministry of Finance",
         Domain contains "moci", "Ministry of Commerce & Industry",
-        Domain contains "moh", "Ministry of Health", 
+        Domain contains "moh", "Ministry of Health",
         Domain contains "moe", "Ministry of Education",
         Domain contains "paci", "Public Authority for Civil Information",
         Domain contains "kuna", "Kuwait News Agency",
@@ -53,7 +42,7 @@ EmailUrlInfo
         "Other Government Entity"
     )
 | where not(IsLegitimateGov)  // Focus on suspicious government-like domains
-| extend 
+| extend
     GovernmentImpersonation = case(
         Domain contains "cbk" and not(Domain == "cbk.gov.kw"), "Central Bank impersonation",
         Domain contains "gov" and not(Domain endswith ".kw"), "Foreign government domain",
@@ -65,11 +54,11 @@ EmailUrlInfo
     ThreatLevel = case(
         Domain contains "cbk", "Critical - Central Bank",
         Domain contains "mof", "Critical - Ministry of Finance",
-        Domain contains "paci", "High - Civil Information Authority", 
+        Domain contains "paci", "High - Civil Information Authority",
         Domain contains "gov", "High - Government impersonation",
         "Medium - Government-related"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -81,17 +70,12 @@ EmailUrlInfo
     ThreatLevel,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Ministry-Specific Targeting
-
-### Ministry of Interior Impersonation
-**Description**: Detects impersonation of Kuwait Ministry of Interior (security/visa services)
-
-```kql
-// Ministry of Interior and Security Services Impersonation
+// 2. Ministry of Interior
+// A residence permit, a visa, a fine or a deportation, from a sender outside gov.kw who uses the name of the
+// ministry and hurries the reader.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let InteriorMinistryTerms = pack_array(
     "ministry of interior", "وزارة الداخلية", "MOI", "interior ministry",
     "residence permit", "إقامة", "visa", "تأشيرة", "deportation", "ترحيل",
@@ -106,7 +90,7 @@ EmailEvents
     or Subject has_any ("ministry of interior", "وزارة الداخلية")
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain endswith "gov.kw")  // Focus on non-government senders
-| extend 
+| extend
     InteriorServiceType = case(
         Subject has_any ("residence permit", "إقامة"), "Residence Services",
         Subject has_any ("visa", "تأشيرة"), "Visa Services",
@@ -130,7 +114,7 @@ EmailEvents
     )
 | mv-expand UrgencyTactic = UrgencyTactics
 | where isnotempty(UrgencyTactic)
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     SenderDisplayName,
@@ -142,13 +126,12 @@ EmailEvents
     AttachmentCount,
     ThreatTypes
 | order by Timestamp desc
-```
 
-### PACI (Civil Information Authority) Targeting
-**Description**: Detects targeting related to Kuwait's Public Authority for Civil Information
-
-```kql
-// PACI (Public Authority for Civil Information) Targeting
+// 3. Civil ID and certificates
+// Mail about the Civil ID or a certificate that does not come from paci.gov.kw. A request to update or
+// verify scores higher.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let PACITerms = pack_array(
     "PACI", "الهيئة العامة للمعلومات المدنية", "civil information", "معلومات مدنية",
     "civil ID", "هوية مدنية", "birth certificate", "شهادة ميلاد",
@@ -161,7 +144,7 @@ EmailEvents
 | where Subject has_any (PACITerms) or Body has_any (PACITerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain == "paci.gov.kw")  // Focus on non-PACI communications
-| extend 
+| extend
     PACIServiceType = case(
         Subject has_any ("civil ID", "هوية مدنية"), "Civil ID Services",
         Subject has_any ("birth certificate", "شهادة ميلاد"), "Birth Certificate",
@@ -182,7 +165,7 @@ EmailEvents
         Subject has_any ("expired", "renew", "منتهي", "تجديد"), "Medium - Document renewal",
         "Low - General inquiry"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -192,17 +175,11 @@ EmailEvents
     ImpersonationRisk,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Kuwait Customs and Trade Authorities
-
-### Kuwait General Administration of Customs Targeting
-**Description**: Detects impersonation of Kuwait Customs Authority
-
-```kql
-// Kuwait Customs Authority Impersonation Detection
+// 4. Customs
+// A parcel that is held or a duty to pay, from a sender outside gov.kw who speaks for Customs.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let CustomsTerms = pack_array(
     "customs", "الجمارك", "GAC", "general administration of customs",
     "import", "استيراد", "export", "تصدير", "duty", "رسوم جمركية",
@@ -218,7 +195,7 @@ EmailEvents
     or Subject has_any ("kuwait customs", "الجمارك الكويتية")
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain endswith "gov.kw")  // Focus on non-government senders
-| extend 
+| extend
     CustomsServiceType = case(
         Subject has_any ("import", "استيراد"), "Import Services",
         Subject has_any ("export", "تصدير"), "Export Services",
@@ -229,7 +206,7 @@ EmailEvents
     ),
     CustomsScam = case(
         Subject has_any ("detained", "seized", "محجوز", "مصادر"), "Critical - Package detention scam",
-        Subject has_any ("pay duty", "urgent payment", "دفع رسوم عاجل"), "Critical - Customs duty scam", 
+        Subject has_any ("pay duty", "urgent payment", "دفع رسوم عاجل"), "Critical - Customs duty scam",
         Subject has_any ("clearance required", "action required", "مطلوب إجراء"), "High - Clearance scam",
         Subject has_any ("inspection notice", "إشعار معاينة"), "High - Fake inspection notice",
         Subject has_any ("fine", "penalty", "غرامة", "عقوبة"), "Medium - Penalty threat",
@@ -242,7 +219,7 @@ EmailEvents
         "Standard customs targeting"
     )
 | where CustomsScam != "Low - General customs communication"  // Focus on scams
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     SenderDisplayName,
@@ -255,17 +232,11 @@ EmailEvents
     AttachmentCount,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Kuwait Municipality and Local Government
-
-### Kuwait Municipality Services Targeting  
-**Description**: Detects targeting of Kuwait Municipality services
-
-```kql
-// Kuwait Municipality and Local Government Targeting
+// 5. The Municipality
+// Building permits, trade licences and fines from a sender outside gov.kw.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before BusinessImpact.
 let MunicipalityTerms = pack_array(
     "municipality", "البلدية", "kuwait municipality", "بلدية الكويت",
     "building permit", "رخصة بناء", "construction license", "ترخيص إنشاء",
@@ -279,7 +250,7 @@ EmailEvents
 | where Subject has_any (MunicipalityTerms) or Body has_any (MunicipalityTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain endswith "gov.kw")  // Focus on non-government senders
-| extend 
+| extend
     MunicipalService = case(
         Subject has_any ("building permit", "رخصة بناء"), "Building Permits",
         Subject has_any ("trade license", "رخصة تجارية"), "Trade Licensing",
@@ -301,7 +272,7 @@ EmailEvents
         MunicipalService == "Food Licensing", "Medium - Food business",
         "Low - General impact"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -311,17 +282,11 @@ EmailEvents
     BusinessImpact,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Public Authority for Manpower Targeting
-
-### Kuwait Manpower Authority Impersonation
-**Description**: Detects impersonation of Kuwait's manpower and employment authorities
-
-```kql
-// Kuwait Manpower Authority and Employment Services Targeting
+// 6. Work permits
+// Work permits, transfers of sponsorship and threats of a work ban from a sender outside gov.kw.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let ManpowerTerms = pack_array(
     "manpower", "القوى العاملة", "employment", "التوظيف", "work permit", "إذن عمل",
     "labor law", "قانون العمل", "worker rights", "حقوق العمال",
@@ -334,7 +299,7 @@ EmailEvents
 | where Subject has_any (ManpowerTerms) or Body has_any (ManpowerTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain endswith "gov.kw")
-| extend 
+| extend
     ManpowerServiceType = case(
         Subject has_any ("work permit", "إذن عمل"), "Work Permits",
         Subject has_any ("visa transfer", "نقل الكفالة"), "Visa Transfer",
@@ -356,7 +321,7 @@ EmailEvents
         Subject has_any ("expat", "وافد"), "Expatriate Workers",
         "General Workers"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -366,17 +331,12 @@ EmailEvents
     WorkerCategory,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## E-Government Portal Targeting
-
-### Kuwait E-Government Services Impersonation
-**Description**: Detects targeting of Kuwait's e-government portal and digital services
-
-```kql
-// Kuwait E-Government Portal and Digital Services Targeting
+// 7. Government services online
+// The government portal, the mobile ID or an electronic signature, from any address but e.gov.kw, with a
+// request to sign in or verify.
+// Reads EmailEvents.
+// Change first: Write Subject for Body.
 let EGovTerms = pack_array(
     "e.gov.kw", "egovernment", "الحكومة الإلكترونية", "digital services", "خدمات رقمية",
     "online services", "خدمات إلكترونية", "government portal", "البوابة الحكومية",
@@ -389,11 +349,11 @@ EmailEvents
 | where Subject has_any (EGovTerms) or Body has_any (EGovTerms)
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | where not(SenderDomain == "e.gov.kw")  // Focus on non-official e-gov communications
-| extend 
+| extend
     DigitalServiceType = case(
         Subject has_any ("digital ID", "الهوية الرقمية"), "Digital Identity",
         Subject has_any ("online payment", "دفع إلكتروني"), "Electronic Payments",
-        Subject has_any ("digital certificate", "شهادة رقمية"), "Digital Certificates", 
+        Subject has_any ("digital certificate", "شهادة رقمية"), "Digital Certificates",
         Subject has_any ("electronic signature", "التوقيع الإلكتروني"), "E-Signature Services",
         Subject has_any ("mobile ID", "الهوية المتنقلة"), "Mobile ID Services",
         "General E-Government Services"
@@ -411,7 +371,7 @@ EmailEvents
         Subject has_any ("click here", "انقر هنا"), "Medium - Phishing attempt",
         "Low - Standard communication"
     )
-| project 
+| project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
@@ -423,17 +383,11 @@ EmailEvents
     AttachmentCount,
     ThreatTypes
 | order by Timestamp desc
-```
 
----
-
-## Combined Government Threat Detection
-
-### Kuwait Government Targeting Analysis
-**Description**: Analyzes all government-related threats in one query
-
-```kql
-// Kuwait Government Targeting Analysis
+// 8. All of them, by sender
+// Seven days of such messages counted for each sender and public body, with the tactics they used.
+// Reads EmailEvents.
+// Change first: Write Subject for Body. Start a new | extend before ThreatSeverity.
 let AllGovTerms = pack_array(
     // General government
     "government", "الحكومة", "ministry", "وزارة", "authority", "هيئة",
@@ -447,7 +401,7 @@ EmailEvents
 | extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
 | extend IsLegitimateGov = SenderDomain endswith "gov.kw"
 | where not(IsLegitimateGov)  // Focus on non-government senders
-| extend 
+| extend
     GovernmentCategory = case(
         Subject has_any ("CBK", "central bank", "البنك المركزي"), "Central Bank",
         Subject has_any ("PACI", "civil information", "الهيئة العامة للمعلومات"), "Civil Information",
@@ -475,7 +429,7 @@ EmailEvents
     )
 | mv-expand CommonTactic = CommonTactics
 | where isnotempty(CommonTactic)
-| summarize 
+| summarize
     ThreatCount = count(),
     TacticsUsed = make_set(CommonTactic),
     UniqueRecipients = dcount(RecipientEmailAddress),
@@ -484,26 +438,3 @@ EmailEvents
     by GovernmentCategory, SenderFromAddress, ThreatSeverity
 | extend RiskScore = ThreatSeverity * ThreatCount
 | order by RiskScore desc, LastSeen desc
-```
-
----
-
-## Usage Guidelines
-
-### Deployment Priority
-1. **Central Bank (CBK)** - Deploy first for critical financial protection
-2. **PACI** - Deploy second for personal data protection
-3. **Ministry of Interior** - Important for visa/residency fraud
-4. **E-Government** - Covers broad digital service targeting
-
-### Customization Notes
-- Update government domain lists with current official domains
-- Adjust Arabic translations for local dialect variations
-- Modify threat severity scoring based on organizational priorities
-- Add seasonal patterns for government service periods
-
-### Integration Recommendations
-- Forward high-severity government threats to SIEM immediately
-- Create automated blocking for critical CBK impersonation
-- Generate daily reports during government fiscal periods
-- Share intelligence with Kuwait CERT for government targeting
