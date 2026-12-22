@@ -1,406 +1,227 @@
 // Phone and internet
-// Seven queries on messages in the name of a phone company, an internet provider, an app or the regulator.
-// The companies are invented: write the names and domains of your own.
+// Seven queries on messages in the name of a phone company, an internet provider, an app or the regulator. They read the subject, the
+// sender and the links, because the text of a message is in no table.
+// The companies and their domains are invented and end in .example: write the names and domains of your own.
 // An empty line separates one query from the next: put the cursor in the one you want and run it.
-// Names that end in .example are invented. Put your own in their place.
 
 // 1. A provider that is not one
-// A bill, a renewal or a prize under the name of a provider, from a domain that is not theirs.
+// A bill, a renewal, a prize or a request to verify under the name of a provider, from a domain that is not theirs.
 // Reads EmailEvents.
-// Change first: Write Subject for Body.
-let KuwaitTelecomProviders = pack_array(
-    // Mobile operators
-    "demotel-a.example", "demotel-a-online.example", // Demo Telecom A
-    "demotel-b.example",                 // Demo Telecom B
-    "demotel-c-mobile.example",          // Demo Telecom C mobile brand
-    "demotel-c.example",                 // Demo Telecom C
-    // Internet and fixed-line providers
-    "demoisp-a.example",                 // Demo ISP A
-    "demoisp-c.example",                 // Demo ISP C
-    "demoisp-b.example",                 // Demo ISP B
-    "demoisp-d.example",                 // Demo ISP D
-    "moc.gov.kw"                         // Ministry of Communications (regulator)
-);
-let TelecomTerms = pack_array(
-    "bill", "فاتورة", "payment", "دفع", "subscription", "اشتراك",
-    "mobile", "موبايل", "internet", "إنترنت", "data", "بيانات",
-    "upgrade", "ترقية", "package", "باقة", "roaming", "تجوال",
-    "balance", "رصيد", "recharge", "شحن", "line rental", "إيجار الخط",
-    "fiber", "فايبر", "broadband", "النطاق العريض", "wifi", "واي فاي"
-);
+let ProviderNames = @"(?i)demotel|demoisp|demo telecom|demo isp";                                   // the names of your providers, in both languages
+let ProviderDomains = @"(?i)(^|\.)(demotel-[abc]|demotel-a-online|demotel-c-mobile|demoisp-[abcd])\.example$";
 EmailEvents
 | where Timestamp > ago(24h)
-| where SenderDisplayName has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c")
-    or Subject has_any (TelecomTerms)
-    or Body has_any (TelecomTerms)
-| extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| where not(SenderDomain in (KuwaitTelecomProviders))  // Focus on impersonation attempts
-| extend
-    ImpersonatedProvider = case(
-        SenderDisplayName contains "demotel-a" and not(SenderDomain has "demotel-a"), "Demo Telecom A impersonation",
-        SenderDisplayName contains "demotel-b" and not(SenderDomain == "demotel-b.example"), "Demo Telecom B impersonation",
-        SenderDisplayName contains "demotel-c-mobile" and not(SenderDomain == "demotel-c-mobile.example"), "Demo Telecom C mobile impersonation",
-        SenderDisplayName contains "demotel-c" and not(SenderDomain == "demotel-c.example"), "Demo Telecom C impersonation",
-        SenderDisplayName contains "demoisp-a" and not(SenderDomain == "demoisp-a.example"), "Demo ISP A impersonation",
-        SenderDisplayName contains "demoisp-c" and not(SenderDomain == "demoisp-c.example"), "Demo ISP C impersonation",
-        "General telecom impersonation"
-    ),
-    FraudType = case(
-        Subject has_any ("urgent", "suspend", "عاجل", "إيقاف", "تعليق"), "Critical - Account suspension fraud",
-        Subject has_any ("payment due", "overdue", "استحقاق", "متأخر"), "High - Payment fraud",
-        Subject has_any ("upgrade offer", "special deal", "عرض خاص", "ترقية"), "Medium - Fake upgrade offer",
-        Subject has_any ("prize", "winner", "جائزة", "فائز"), "Medium - Prize scam",
-        Subject has_any ("verify", "confirm", "تحقق", "تأكيد"), "High - Account verification scam",
-        "Low - General telecom fraud"
-    ),
-    ServiceType = case(
-        Subject has_any ("mobile", "موبايل", "line", "خط"), "Mobile Services",
-        Subject has_any ("internet", "إنترنت", "broadband", "فايبر"), "Internet Services",
-        Subject has_any ("data", "بيانات"), "Data Services",
-        Subject has_any ("roaming", "تجوال"), "Roaming Services",
-        "General Telecom Services"
-    )
+| where EmailDirection == "Inbound"
+| where SenderDisplayName matches regex ProviderNames or Subject matches regex ProviderNames
+| where not(SenderFromDomain matches regex ProviderDomains)
+| extend Story = case(
+    Subject matches regex @"(?i)suspend|disconnect|[اأإ]يقاف|تعليق|قطع الخدم[ةهت]", "Service stopped",
+    Subject matches regex @"(?i)\bbill\b|payment|overdue|invoice|فاتور[ةهت]|دفع|سداد|مستحق", "Bill",
+    Subject matches regex @"(?i)renew|expire|subscription|تجديد|اشتراك|باق[ةهت]", "Renewal",
+    Subject matches regex @"(?i)prize|winner|gift|جائز[ةهت]|فائز|ربحت|هدي[ةهت]", "Prize",
+    Subject matches regex @"(?i)verify|confirm|update|تحقق|ت[اأ]كيد|تحديث", "Verification",
+    ""
+)
+| where isnotempty(Story)
 | project
     Timestamp,
     SenderFromAddress,
     SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    ImpersonatedProvider,
-    FraudType,
-    ServiceType,
-    ThreatTypes,
+    Story,
     UrlCount,
-    AttachmentCount
+    AttachmentCount,
+    DeliveryAction,
+    ThreatTypes
 | order by Timestamp desc
 
 // 2. SIM swap and number change
-// Mail about a SIM swap, a change of number or a code that opens a locked phone, with the Kuwaiti mobile
-// numbers in it.
+// Mail about a new SIM, a change of number or a code that opens a locked phone, with the number of Kuwaiti mobile numbers in the subject.
 // Reads EmailEvents.
-// Change first: Write Subject for Body. Start a new | extend before RiskLevel. The pattern of the number
-// needs an edge on both sides, as in the file on personal data.
-// Keep in mind: TargetedNetwork only looks for two digits anywhere in the text. Do not rely on it.
-let MobileTerms = pack_array(
-    "mobile number", "رقم الموبايل", "phone line", "خط الهاتف",
-    "SIM card", "شريحة", "mobile subscription", "اشتراك الموبايل",
-    "call history", "سجل المكالمات", "SMS", "رسائل نصية", "MMS", "رسائل وسائط",
-    "mobile app", "تطبيق الموبايل", "my account", "حسابي", "self service", "الخدمة الذاتية"
-);
-let KuwaitMobileNumbers = pack_array(
-    "965", "+965",                       // Kuwait country code
-    "5", "6", "9"                       // Kuwait mobile prefixes
-);
+// Keep in mind: A Kuwaiti mobile number has eight digits and begins with 5, 6, 9 or 41.
 EmailEvents
 | where Timestamp > ago(24h)
-| where Subject has_any (MobileTerms) or Body has_any (MobileTerms)
-| extend
-    KuwaitMobilePattern = extract_all(@"(?:\+965|965)?\s*([569]\d{7})", Body),
-    MobileScamType = case(
-        Subject has_any ("SIM swap", "تبديل الشريحة"), "Critical - SIM swap attack",
-        Subject has_any ("number change", "تغيير الرقم"), "High - Number porting fraud",
-        Subject has_any ("unlock", "فتح", "code"), "Medium - Device unlock scam",
-        Subject has_any ("app install", "تحميل التطبيق"), "Medium - Malicious app",
-        Subject has_any ("roaming charges", "رسوم التجوال"), "Low - Roaming scam",
-        "General mobile fraud"
-    ),
-    TargetedNetwork = case(
-        Body contains "50" or Body contains "55" or Body contains "59", "Demo Telecom A",
-        Body contains "60" or Body contains "65" or Body contains "66", "Demo Telecom B",
-        Body contains "51" or Body contains "56", "Demo Telecom C",
-        Body contains "90" or Body contains "94" or Body contains "97", "Demo Telecom A (Legacy)",
-        "Unknown Network"
-    )
-| where array_length(KuwaitMobilePattern) > 0 or MobileScamType != "General mobile fraud"
-| extend
-    MobileCount = array_length(KuwaitMobilePattern),
-    RiskLevel = case(
-        MobileScamType == "Critical - SIM swap attack", "Critical",
-        MobileScamType == "High - Number porting fraud", "High",
-        MobileCount > 5, "High - Bulk targeting",
-        MobileCount > 1, "Medium - Multiple targets",
-        "Low - Single target"
-    )
+| extend Story = case(
+    Subject matches regex @"(?i)sim swap|new sim|replacement sim|\be-?sim\b|تبديل الشريح[ةهت]|شريح[ةهت] (جديد[ةهت]|بديل[ةهت])|بدل فاقد", "New SIM",
+    Subject matches regex @"(?i)number (change|transfer|porting)|port(ing)? (your )?number|تغيير الرقم|نقل الرقم", "Change of number",
+    Subject matches regex @"(?i)unlock code|\bPUK\b|رمز (الفتح|التحقق)|فتح الجهاز", "Code",
+    ""
+)
+| where isnotempty(Story)
+| extend MobileNumbers = coalesce(array_length(extract_all(@"(?:^|[^0-9])(?:965[\s-]?)?((?:[569][0-9]{3}|41[0-9]{2})[\s-]?[0-9]{4})(?:[^0-9]|$)", translate("٠١٢٣٤٥٦٧٨٩", "0123456789", Subject))), 0)
 | project
     Timestamp,
+    EmailDirection,
     SenderFromAddress,
+    SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    MobileScamType,
-    TargetedNetwork,
-    MobileCount,
-    RiskLevel,
+    Story,
+    MobileNumbers,
+    UrlCount,
+    DeliveryAction,
     ThreatTypes
-| order by Timestamp desc
+| order by Story == "New SIM" desc, Timestamp desc
 
 // 3. Routers and DNS
-// An offer of more speed, a new router or a change of DNS settings. The last one can send every device in a
+// An offer from outside of more speed, a new router or a change of DNS settings. The last one can send every device in a
 // house to the attacker.
 // Reads EmailEvents.
-// Change first: Write Subject for Body.
-let ISPTerms = pack_array(
-    "internet service", "خدمة الإنترنت", "broadband", "النطاق العريض",
-    "fiber optic", "الألياف البصرية", "ADSL", "cable internet", "إنترنت الكيبل",
-    "speed test", "اختبار السرعة", "bandwidth", "عرض النطاق",
-    "router", "الراوتر", "modem", "المودم", "wifi password", "كلمة مرور الواي فاي",
-    "IP address", "عنوان IP", "DNS", "network", "الشبكة"
-);
-let KuwaitISPs = pack_array(
-    "demoisp-a.example", "demoisp-c.example", "demoisp-b.example", "demoisp-d.example",
-    "demoisp-e.example", "demoisp-f.example", "demoisp-g.example"
-);
+let ProviderDomains = @"(?i)(^|\.)(demotel-[abc]|demoisp-[abcd])\.example$";
 EmailEvents
 | where Timestamp > ago(24h)
-| where Subject has_any (ISPTerms) or Body has_any (ISPTerms)
-| extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| extend IsLegitimateISP = SenderDomain in (KuwaitISPs)
-| extend
-    ISPService = case(
-        Subject has_any ("fiber", "الألياف"), "Fiber Optic",
-        Subject has_any ("ADSL", "broadband", "النطاق العريض"), "ADSL/Broadband",
-        Subject has_any ("wifi", "واي فاي", "wireless"), "Wireless Services",
-        Subject has_any ("dedicated", "مخصص"), "Dedicated Internet",
-        "General Internet Services"
-    ),
-    InternetScam = case(
-        Subject has_any ("speed upgrade", "ترقية السرعة") and not(IsLegitimateISP), "High - Fake speed upgrade",
-        Subject has_any ("router replacement", "استبدال الراوتر"), "Medium - Equipment scam",
-        Subject has_any ("free wifi", "واي فاي مجاني"), "Medium - Free WiFi scam",
-        Subject has_any ("network maintenance", "صيانة الشبكة"), "Low - Fake maintenance",
-        Subject has_any ("bill increase", "زيادة الفاتورة"), "Low - Bill notification scam",
-        "General ISP targeting"
-    ),
-    TechnicalThreat = case(
-        Subject has_any ("DNS change", "تغيير DNS"), "Critical - DNS hijacking attempt",
-        Subject has_any ("router config", "إعدادات الراوتر"), "High - Router compromise",
-        Subject has_any ("IP change", "تغيير عنوان IP"), "Medium - IP manipulation",
-        "Low - General technical targeting"
-    )
-| where InternetScam != "General ISP targeting" or TechnicalThreat != "Low - General technical targeting"
+| where EmailDirection == "Inbound" and not(SenderFromDomain matches regex ProviderDomains)
+| extend Signs = set_difference(pack_array(
+    iff(Subject matches regex @"(?i)\bDNS\b", "Dns", ""),
+    iff(Subject matches regex @"(?i)(router|modem|wi-?fi).*(setting|config|password|update|replace|new)|(setting|config|replace|new).*(router|modem)|([اأإ]عدادات|استبدال|تحديث|كلم[ةهت] مرور) (الراوتر|المودم|الواي فاي)", "Router", ""),
+    iff(Subject matches regex @"(?i)(speed|internet) upgrade|faster internet|ترقي[ةهت] السرع[ةهت]|زياد[ةهت] السرع[ةهت]|سرع[ةهت] مجاني[ةهت]", "MoreSpeed", ""),
+    iff(Subject matches regex @"(?i)free wi-?fi|واي فاي مجاني|[اأإ]نترنت مجاني", "FreeWiFi", "")
+), dynamic([""]))
+| where array_length(Signs) > 0
 | project
     Timestamp,
     SenderFromAddress,
+    SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    ISPService,
-    InternetScam,
-    TechnicalThreat,
-    IsLegitimateISP,
+    Signs,
+    UrlCount,
+    AttachmentCount,
+    DeliveryAction,
     ThreatTypes
-| order by Timestamp desc
+| order by array_index_of(Signs, "Dns") >= 0 desc, Timestamp desc
 
 // 4. Messaging and local apps
 // WhatsApp, Instagram, Snapchat or a local app in the subject, with a suspended account, a verification or a
-// prize.
+// prize, from an address that is not theirs.
 // Reads EmailEvents.
-// Change first: Write Subject for Body.
-let CommunicationApps = pack_array(
-    "whatsapp", "واتساب", "telegram", "تليجرام", "instagram", "انستغرام",
-    "snapchat", "سناب شات", "tiktok", "تيك توك", "twitter", "تويتر",
-    "facebook", "فيسبوك", "youtube", "يوتيوب", "zoom", "teams", "تيمز"
-);
-let KuwaitSpecificApps = pack_array(
-    "demo delivery app", "تطبيق التوصيل التجريبي", "demo ride app", "تطبيق النقل التجريبي", "demo booking app", "تطبيق الحجز التجريبي",
-    "demo marketplace", "السوق التجريبي", "demo directory", "الدليل التجريبي", "demo car app", "تطبيق السيارات التجريبي"
-);
+// Keep in mind: The local apps are invented. Write those that people in Kuwait use in their place.
 EmailEvents
 | where Timestamp > ago(24h)
-| where Subject has_any (CommunicationApps) or Subject has_any (KuwaitSpecificApps)
-    or Body has_any (CommunicationApps) or Body has_any (KuwaitSpecificApps)
-| extend
-    AppCategory = case(
-        Subject has_any ("whatsapp", "واتساب"), "WhatsApp",
-        Subject has_any ("telegram", "تليجرام"), "Telegram",
-        Subject has_any ("instagram", "انستغرام"), "Instagram",
-        Subject has_any ("snapchat", "سناب شات"), "Snapchat",
-        Subject has_any ("tiktok", "تيك توك"), "TikTok",
-        Subject has_any ("demo delivery app", "تطبيق التوصيل التجريبي"), "Demo Delivery App (Food Delivery)",
-        Subject has_any ("demo ride app", "تطبيق النقل التجريبي"), "Demo Ride App (Transport)",
-        Subject has_any ("demo marketplace", "السوق التجريبي"), "Demo Marketplace",
-        "Other Communication App"
-    ),
-    SocialEngineering = case(
-        Subject has_any ("account suspended", "الحساب معلق"), "Critical - Account suspension",
-        Subject has_any ("verify account", "تحقق من الحساب"), "High - Account verification scam",
-        Subject has_any ("prize winner", "فائز بجائزة"), "High - Prize scam",
-        Subject has_any ("friend request", "طلب صداقة"), "Medium - Social engineering",
-        Subject has_any ("message waiting", "رسالة في الانتظار"), "Medium - Message scam",
-        "Low - General app targeting"
-    ),
-    KuwaitContext = case(
-        Subject has_any ("kuwait", "الكويت"), "Kuwait-specific targeting",
-        Subject has_any ("kwd", "دينار"), "Kuwait currency mentioned",
-        Subject has_any ("demo delivery app", "demo ride app", "تطبيق التوصيل التجريبي", "تطبيق النقل التجريبي"), "Kuwait app targeting",
-        "General app targeting"
-    )
-| where SocialEngineering != "Low - General app targeting"
+| where EmailDirection == "Inbound"
+| where not(SenderFromDomain matches regex @"(?i)(^|\.)(whatsapp|instagram|facebookmail|snapchat|tiktok|youtube|google)\.com$|(^|\.)telegram\.org$")
+| extend App = case(
+    Subject matches regex @"(?i)whats ?app|وات ?س[اآ]?ب", "WhatsApp",
+    Subject matches regex @"(?i)telegram|تيليجرام|تليجرام|تلغرام", "Telegram",
+    Subject matches regex @"(?i)instagram|[اأإ]نست[غقج]رام", "Instagram",
+    Subject matches regex @"(?i)snapchat|سناب", "Snapchat",
+    Subject matches regex @"(?i)tik ?tok|تيك توك", "TikTok",
+    Subject matches regex @"(?i)facebook|فيس ?بوك", "Facebook",
+    Subject matches regex @"(?i)demo delivery app|تطبيق التوصيل التجريبي", "A delivery app",
+    Subject matches regex @"(?i)demo ride app|تطبيق النقل التجريبي", "A ride app",
+    ""
+)
+| where isnotempty(App)
+| extend Story = case(
+    Subject matches regex @"(?i)suspend|disabled|blocked|[اأإ]يقاف|تعليق|حظر", "Account suspended",
+    Subject matches regex @"(?i)verify|confirm|code|تحقق|ت[اأ]كيد|رمز", "Verification",
+    Subject matches regex @"(?i)prize|winner|gift|جائز[ةهت]|فائز|ربحت|هدي[ةهت]", "Prize",
+    Subject matches regex @"(?i)message waiting|missed (call|message)|رسال[ةهت] (جديد[ةهت]|في الانتظار)|مكالم[ةهت] فائت[ةهت]", "Message waiting",
+    ""
+)
+| where isnotempty(Story)
 | project
     Timestamp,
     SenderFromAddress,
+    SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    AppCategory,
-    SocialEngineering,
-    KuwaitContext,
-    ThreatTypes,
-    UrlCount
-| order by Timestamp desc
+    App,
+    Story,
+    UrlCount,
+    DeliveryAction,
+    ThreatTypes
+| order by UrlCount desc, Timestamp desc
 
 // 5. The ministry and the regulator
-// Licences, spectrum and fines in the name of the Ministry of Communications or CITRA, from another address.
+// Licences, spectrum and fines in the name of the Ministry of Communications or CITRA, from an address outside gov.kw.
 // Reads EmailEvents.
-// Change first: Write Subject for Body. Start a new | extend before IndustryImpact. Only moc.gov.kw is left
-// out. Add citra.gov.kw to the exception.
-let MOCTerms = pack_array(
-    "ministry of communications", "وزارة المواصلات", "MOC", "telecom regulation",
-    "CITRA", "الهيئة العامة للاتصالات", "telecommunications authority", "هيئة الاتصالات",
-    "spectrum license", "ترخيص الطيف", "frequency allocation", "تخصيص الترددات",
-    "telecom license", "ترخيص الاتصالات", "operator license", "ترخيص المشغل",
-    "digital kuwait", "الكويت الرقمية", "5G", "fiber network", "شبكة الألياف"
-);
+let Regulator = @"(?i)\bCITRA\b|ministry of communications|communication and information technology regulatory|الهيئ[ةهت] العام[ةهت] للاتصالات|هيئ[ةهت] الاتصالات|وزار[ةهت] المواصلات";
 EmailEvents
 | where Timestamp > ago(24h)
-| where Subject has_any (MOCTerms) or Body has_any (MOCTerms)
-| extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| where not(SenderDomain == "moc.gov.kw")  // Focus on non-MOC communications
-| extend
-    RegulatoryType = case(
-        Subject has_any ("license", "ترخيص"), "Licensing Issues",
-        Subject has_any ("spectrum", "الطيف", "frequency", "تردد"), "Spectrum Management",
-        Subject has_any ("violation", "مخالفة"), "Regulatory Violations",
-        Subject has_any ("5G", "fiber", "الألياف"), "Infrastructure Development",
-        Subject has_any ("digital kuwait", "الكويت الرقمية"), "Digital Transformation",
-        "General Telecommunications Regulation"
-    ),
-    RegulatoryThreat = case(
-        Subject has_any ("license revoked", "إلغاء الترخيص"), "Critical - License revocation",
-        Subject has_any ("fine", "penalty", "غرامة", "عقوبة"), "High - Regulatory penalty",
-        Subject has_any ("compliance failure", "فشل في الامتثال"), "High - Compliance threat",
-        Subject has_any ("spectrum interference", "تداخل الطيف"), "Medium - Technical violation",
-        "Low - General regulatory communication"
-    ),
-    IndustryImpact = case(
-        RegulatoryType == "Licensing Issues", "Critical - Business operations",
-        RegulatoryType == "Spectrum Management", "High - Technical operations",
-        RegulatoryType == "Regulatory Violations", "High - Legal implications",
-        "Medium - General impact"
-    )
+| where EmailDirection == "Inbound" and not(SenderFromDomain endswith ".gov.kw")
+| where SenderDisplayName matches regex Regulator or Subject matches regex Regulator
+| extend About = case(
+    Subject matches regex @"(?i)revoked|cancel|[اأإ]لغاء|سحب", "Licence withdrawn",
+    Subject matches regex @"(?i)\bfine\b|penalty|violation|غرام[ةهت]|مخالف[ةهت]", "Fine",
+    Subject matches regex @"(?i)spectrum|frequency|الطيف|الترددات", "Spectrum",
+    Subject matches regex @"(?i)licen[cs]e|permit|ترخيص|رخص[ةهت]", "Licence",
+    "Other"
+)
 | project
     Timestamp,
     SenderFromAddress,
+    SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    RegulatoryType,
-    RegulatoryThreat,
-    IndustryImpact,
+    About,
+    SpeaksInTheName = SenderDisplayName matches regex Regulator,
+    UrlCount,
+    AttachmentCount,
+    DeliveryAction,
     ThreatTypes
-| order by Timestamp desc
+| order by SpeaksInTheName desc, Timestamp desc
 
 // 6. Cables, towers and data centres
-// Mail about an attack, an outage or maintenance at a named site in Kuwait.
+// Mail about an attack, an outage or maintenance on a cable, a tower or a data centre at a named place in Kuwait.
 // Reads EmailEvents.
-// Change first: Write Subject for Body.
-let InfrastructureTerms = pack_array(
-    "fiber cable", "كيبل الألياف", "submarine cable", "الكيبل البحري",
-    "data center", "مركز البيانات", "NOC", "مركز العمليات", "network operations",
-    "base station", "المحطة الأساسية", "cell tower", "برج الخلوي",
-    "satellite", "القمر الصناعي", "microwave", "الميكروويف",
-    "switching center", "مركز التحويل", "gateway", "البوابة", "backbone", "الشبكة الأساسية"
-);
-let CriticalFacilities = pack_array(
-    "shuwaikh", "الشويخ", "salmiya", "السالمية", "kuwait towers", "أبراج الكويت",
-    "sabah al salem", "صباح السالم", "ministry of communications", "وزارة المواصلات"
-);
 EmailEvents
 | where Timestamp > ago(7d)
-| where Subject has_any (InfrastructureTerms) or Body has_any (InfrastructureTerms)
-| where Subject has_any (CriticalFacilities) or Body has_any (CriticalFacilities)
-| extend
-    InfrastructureType = case(
-        Subject has_any ("fiber", "الألياف"), "Fiber Infrastructure",
-        Subject has_any ("data center", "مركز البيانات"), "Data Centers",
-        Subject has_any ("satellite", "القمر الصناعي"), "Satellite Communications",
-        Subject has_any ("base station", "cell tower", "المحطة", "برج"), "Mobile Infrastructure",
-        Subject has_any ("submarine", "البحري"), "Submarine Cables",
-        "General Infrastructure"
-    ),
-    ThreatLevel = case(
-        Subject has_any ("attack", "هجوم", "damage", "ضرر"), "Critical - Infrastructure attack",
-        Subject has_any ("outage", "انقطاع", "failure", "فشل"), "High - Service disruption",
-        Subject has_any ("maintenance", "صيانة", "upgrade", "ترقية"), "Medium - Maintenance scam",
-        Subject has_any ("inspection", "معاينة"), "Low - Inspection notice",
-        "Low - General infrastructure communication"
-    ),
-    GeographicArea = case(
-        Subject has_any ("shuwaikh", "الشويخ"), "Shuwaikh Industrial Area",
-        Subject has_any ("salmiya", "السالمية"), "Salmiya",
-        Subject has_any ("sabah al salem", "صباح السالم"), "Sabah Al Salem",
-        "Other Kuwait Area"
-    )
-| where ThreatLevel != "Low - General infrastructure communication"
+| where Subject matches regex @"(?i)fib(er|re) (cable|cut)|submarine cable|data cent(er|re)|cell tower|base station|network operations|switching cent(er|re)|كيبل|كابل|مركز البيانات|مراكز البيانات|برج (الاتصالات|خلوي)|[اأ]براج الاتصالات|مركز العمليات"
+| where Subject matches regex @"(?i)kuwait|shuwaikh|salmiya|sabah al-? ?salem|jahra|ahmadi|الكويت|الشويخ|السالمي[ةهت]|صباح السالم|الجهراء|الأحمدي"
+| extend About = case(
+    Subject matches regex @"(?i)attack|damage|sabotage|\bcut\b|هجوم|ضرر|قطع|تخريب", "Attack or damage",
+    Subject matches regex @"(?i)outage|failure|down|انقطاع|عطل|توقف", "Outage",
+    Subject matches regex @"(?i)maintenance|upgrade|صيان[ةهت]|ترقي[ةهت]", "Maintenance",
+    ""
+)
+| where isnotempty(About)
 | project
     Timestamp,
+    EmailDirection,
     SenderFromAddress,
+    SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    InfrastructureType,
-    ThreatLevel,
-    GeographicArea,
+    About,
+    UrlCount,
+    AttachmentCount,
+    DeliveryAction,
     ThreatTypes
 | order by Timestamp desc
 
 // 7. All of them, by sender
-// Seven days of telecom messages counted for each sender, leaving out the domains of the providers.
+// Seven days of messages from outside about phone and internet counted for each sender, leaving out the domains of the providers and of the
+// government.
 // Reads EmailEvents.
-// Change first: Write Subject for Body.
-let AllTelecomIndicators = pack_array(
-    // Providers
-    "demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c", "demoisp-a", "demoisp-c", "demoisp-b",
-    // Services
-    "mobile", "internet", "fiber", "broadband", "موبايل", "إنترنت", "فايبر",
-    // Regulatory
-    "MOC", "CITRA", "وزارة المواصلات", "الاتصالات",
-    // Infrastructure
-    "data center", "مركز البيانات", "network", "شبكة"
-);
+let ProviderDomains = @"(?i)(^|\.)(demotel-[abc]|demotel-a-online|demotel-c-mobile|demoisp-[abcd])\.example$";
 EmailEvents
 | where Timestamp > ago(7d)
-| where Subject has_any (AllTelecomIndicators) or Body has_any (AllTelecomIndicators)
-| extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| extend
-    TelecomCategory = case(
-        Subject has_any ("demotel-a", "demotel-b", "demotel-c-mobile", "demotel-c"), "Mobile Operators",
-        Subject has_any ("demoisp-a", "demoisp-c", "demoisp-b"), "ISP Providers",
-        Subject has_any ("MOC", "CITRA", "وزارة المواصلات"), "Regulatory Bodies",
-        Subject has_any ("infrastructure", "data center", "مركز البيانات"), "Infrastructure",
-        "General Telecom"
-    ),
-    AttackVector = case(
-        Subject has_any ("suspend", "إيقاف") or Body has_any ("suspend", "إيقاف"), "Service suspension threats",
-        Subject has_any ("verify", "تحقق") or Body has_any ("verify", "تحقق"), "Account verification scams",
-        Subject has_any ("upgrade", "ترقية") or Body has_any ("upgrade", "ترقية"), "Fake upgrade offers",
-        Subject has_any ("bill", "فاتورة") or Body has_any ("bill", "فاتورة"), "Billing fraud",
-        "Other attack vectors"
-    ),
-    IsLegitimateSource = case(
-        SenderDomain in ("demotel-a.example", "demotel-b.example", "demotel-c-mobile.example", "demotel-c.example"), "Legitimate Mobile",
-        SenderDomain in ("demoisp-a.example", "demoisp-c.example", "demoisp-b.example"), "Legitimate ISP",
-        SenderDomain == "moc.gov.kw", "Legitimate Government",
-        "Suspicious Source"
-    )
-| where IsLegitimateSource == "Suspicious Source"
+| where EmailDirection == "Inbound"
+| where not(SenderFromDomain matches regex ProviderDomains) and not(SenderFromDomain endswith ".gov.kw")
+| extend Text = strcat(SenderDisplayName, " ", Subject)
+| extend Topic = case(
+    Text matches regex @"(?i)demotel|demoisp|demo telecom|demo isp", "A provider by name",
+    Text matches regex @"(?i)\bCITRA\b|ministry of communications|هيئ[ةهت] الاتصالات|وزار[ةهت] المواصلات|الهيئ[ةهت] العام[ةهت] للاتصالات", "The regulator",
+    Text matches regex @"(?i)\bsim\b|mobile number|شريح[ةهت]|رقم الهاتف|رقم الموبايل", "SIM and number",
+    Text matches regex @"(?i)router|broadband|fib(er|re)|wi-?fi|الراوتر|فايبر|الألياف|واي فاي", "Internet at home",
+    ""
+)
+| where isnotempty(Topic)
+| extend Tactic = case(
+    Subject matches regex @"(?i)suspend|disconnect|[اأإ]يقاف|تعليق", "Service stopped",
+    Subject matches regex @"(?i)verify|confirm|تحقق|ت[اأ]كيد", "Verification",
+    Subject matches regex @"(?i)\bbill\b|payment|فاتور[ةهت]|سداد", "Bill",
+    Subject matches regex @"(?i)upgrade|offer|prize|ترقي[ةهت]|عرض|جائز[ةهت]", "Offer or prize",
+    "None"
+)
 | summarize
-    ThreatCount = count(),
-    UniqueRecipients = dcount(RecipientEmailAddress),
-    AttackVectors = make_set(AttackVector),
+    Messages = dcount(NetworkMessageId),
+    Recipients = dcount(RecipientEmailAddress),
+    Tactics = make_set_if(Tactic, Tactic != "None"),
+    Subjects = make_set(Subject, 5),
     FirstSeen = min(Timestamp),
     LastSeen = max(Timestamp)
-    by TelecomCategory, SenderFromAddress
-| extend
-    RiskScore = case(
-        TelecomCategory == "Regulatory Bodies", ThreatCount * 4,
-        TelecomCategory == "Mobile Operators", ThreatCount * 3,
-        TelecomCategory == "Infrastructure", ThreatCount * 3,
-        ThreatCount * 2
-    )
-| order by RiskScore desc, LastSeen desc
+    by Topic, SenderFromAddress
+| order by array_length(Tactics) desc, Recipients desc

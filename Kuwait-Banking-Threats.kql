@@ -1,431 +1,237 @@
 // Banks, the market and the dinar
 // Seven queries on fraud that uses the name of a bank, the stock market, the exchange rate, property or the
-// Central Bank.
+// Central Bank. They read the subject, the sender and the links, because the text of a message is in no table.
 // An empty line separates one query from the next: put the cursor in the one you want and run it.
 // Names that end in .example are invented. Put your own in their place.
 
 // 1. Links that borrow the name of a bank
-// Delivered mail with a link to a bank on your list, or to any .kw name with the word bank in it, that also
-// hurries the reader or comes from another domain.
+// Delivered mail from outside with a link to a site that has the name of a bank on your list in it, or the words bank and Kuwait, and that is
+// not on the list of its real domains.
 // Reads EmailUrlInfo and EmailEvents.
-// Keep in mind: A copy of a bank under another ending is not seen. Add the word that marks each bank to the
-// filter, for example or Domain contains "demobank-a".
-let KuwaitBanks = pack_array(
-    "demobank-a.example",            // Demo Bank A
-    "demobank-b.example",            // Demo Bank B
-    "demobank-c.example",            // Demo Bank C
-    "demobank-d.example",            // Demo Bank D
-    "demobank-e.example",            // Demo Bank E
-    "demobank-f.example",            // Demo Bank F
-    "demobank-g.example",            // Demo Bank G
-    "demobank-h.example",            // Demo Bank H
-    "demobank-i.example",            // Demo Bank I
-    "demobank-e-online.example",     // Demo Bank E
-    "cbk.gov.kw"                     // Central Bank of Kuwait (Regulator)
-);
+// Keep in mind: Write the word that marks each bank in the first line and its real domains in the second.
+let BankWords = @"(?i)demobank|kuwait.*bank|bank.*(kuwait|kwt|[.-]kw)";
+let RealDomains = @"(?i)(^|\.)(demobank-[a-i]\.example|demobank-e-online\.example|cbk\.gov\.kw)$";
 EmailUrlInfo
 | where Timestamp > ago(7d)
-| extend Domain = tostring(parse_url(Url).Host)
-| where Domain has_any (KuwaitBanks) or (Domain contains "bank" and Domain endswith ".kw")
-| join EmailEvents on NetworkMessageId
-| where DeliveryAction == "Delivered"
-| extend
-    IsLegitimateBank = Domain in (KuwaitBanks),
-    SuspiciousIndicators = pack_array(
-        iff(not(Domain in (KuwaitBanks)) and Domain contains "bank", "Suspicious banking domain", ""),
-        iff(Subject has_any ("urgent", "verify", "suspend", "expire", "عاجل", "تحقق", "إيقاف"), "Urgent language", ""),
-        iff(SenderFromAddress !contains Domain, "Domain mismatch", ""),
-        iff(UrlCount > 5, "Multiple URLs", ""),
-        iff(Subject has_any ("click", "login", "update", "انقر", "تسجيل دخول"), "Action-oriented language", "")
-    )
-| mv-expand SuspiciousIndicator = SuspiciousIndicators
-| where isnotempty(SuspiciousIndicator)
-| extend
-    BankName = case(
-        Domain contains "demobank-a", "Demo Bank A",
-        Domain contains "demobank-b", "Demo Bank B",
-        Domain contains "demobank-c", "Demo Bank C",
-        Domain contains "demobank-d", "Demo Bank D",
-        Domain contains "demobank-e", "Demo Bank E",
-        Domain contains "demobank-f", "Demo Bank F",
-        Domain contains "demobank-g", "Demo Bank G",
-        Domain contains "demobank-h", "Demo Bank H",
-        "Unknown Bank"
-    ),
-    ThreatLevel = case(
-        not(IsLegitimateBank) and SuspiciousIndicator == "Suspicious banking domain", "Critical",
-        SuspiciousIndicator == "Domain mismatch", "High",
-        SuspiciousIndicator == "Urgent language", "Medium",
-        "Low"
-    )
+| where UrlDomain matches regex BankWords and not(UrlDomain matches regex RealDomains)
+| summarize Sites = make_set(UrlDomain, 10), Links = make_set(Url, 10) by NetworkMessageId
+| join kind=inner (
+    EmailEvents
+    | where Timestamp > ago(7d)
+    | where DeliveryAction == "Delivered" and EmailDirection == "Inbound"
+    | project NetworkMessageId, Timestamp, SenderFromAddress, SenderFromDomain, RecipientEmailAddress, Subject, UrlCount, ThreatTypes
+) on NetworkMessageId
+| extend Signs = set_difference(pack_array(
+    iff(Subject matches regex @"(?i)urgent|verify|suspend|expire|عاجل|تحقق|[اأإ]يقاف", "Hurry", ""),
+    iff(Subject matches regex @"(?i)click|log ?in|update|[اأإ]نقر|تسجيل الدخول|تحديث", "AsksForAClick", ""),
+    iff(not(tostring(Sites) contains SenderFromDomain), "SentFromAnotherDomain", ""),
+    iff(UrlCount > 5, "ManyLinks", "")
+), dynamic([""]))
 | project
     Timestamp,
     SenderFromAddress,
     RecipientEmailAddress,
     Subject,
-    Url,
-    Domain,
-    BankName,
-    IsLegitimateBank,
-    SuspiciousIndicator,
-    ThreatLevel,
+    Sites,
+    Signs,
+    Links,
     ThreatTypes
-| order by Timestamp desc
+| order by array_length(Signs) desc, Timestamp desc
 
 // 2. Tips and threats about shares
-// A message about trading that promises a sure return, warns of a margin call or sets a deadline.
+// A message from outside about trading that promises a sure return, warns of a margin call or sets a deadline.
 // Reads EmailEvents.
-// Change first: Write Subject for Body. The market hours are read in UTC. Write Timestamp + 3h for Kuwait.
-let KuwaitFinancialTerms = pack_array(
-    "demo exchange", "البورصة التجريبية", "DEX", "demoexchange",
-    "premier market", "main market", "السوق الرئيسي",
-    "trading", "تداول", "portfolio", "محفظة", "shares", "أسهم",
-    "investment", "استثمار", "bonds", "سندات", "mutual funds", "صناديق",
-    "IPO", "طرح أولي", "dividend", "أرباح", "earnings", "عائدات"
-);
-let KuwaitBrokerageCompanies = pack_array(
-    "demoinvest-a.example",          // Demo Investment Co A
-    "demobank-a-capital.example",    // Demo Bank A Capital
-    "demobank-b-capital.example",    // Demo Bank B Capital
-    "demobank-c-capital.example",    // Demo Bank C Capital
-    "demobank-e-capital.example",    // Demo Bank E Capital
-    "demoinvest-b.example",          // Demo Investment Co B
-    "demoinvest-c.example",          // Demo Investment Co C
-    "demoinvest-d.example"           // Demo Investment Co D
-);
+let Brokers = dynamic([               // the companies you trade with
+    "demoinvest-a.example", "demoinvest-b.example", "demobank-a-capital.example"
+]);
 EmailEvents
 | where Timestamp > ago(7d)
-| where Subject has_any (KuwaitFinancialTerms) or Body has_any (KuwaitFinancialTerms)
-| extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| extend
-    MarketTiming = case(
-        datetime_part("hour", Timestamp) between (9 .. 12), "Market Hours (Morning)",
-        datetime_part("hour", Timestamp) between (13 .. 15), "Market Hours (Afternoon)",
-        "After Hours"
-    ),
-    IsLegitimateTrader = SenderDomain in (KuwaitBrokerageCompanies),
-    TradingRisk = case(
-        Subject has_any ("hot tip", "insider", "guaranteed return", "مضمون", "سري"), "Critical - Insider trading language",
-        Subject has_any ("margin call", "liquidation", "تصفية", "هامش"), "High - Margin/liquidation threat",
-        Subject has_any ("urgent trade", "limited time", "عرض محدود", "وقت محدود"), "High - Urgency tactics",
-        Subject has_any ("free advice", "مجاني", "no commission", "بدون عمولة"), "Medium - Too good to be true",
-        "Low - Normal trading communication"
-    ),
-    CompanyMention = case(
-        Body contains "Demo Investment Co A", "Demo Investment Co A",
-        Body contains "Demo Bank A Capital", "Demo Bank A Capital",
-        Body contains "Demo Bank C Capital", "Demo Bank C Capital",
-        Body contains "Demo Investment Co B", "Demo Investment Co B",
-        "Other/Unknown"
-    )
-| where TradingRisk in ("Critical - Insider trading language", "High - Margin/liquidation threat", "High - Urgency tactics")
-| project
-    Timestamp,
-    SenderFromAddress,
-    RecipientEmailAddress,
-    Subject,
-    MarketTiming,
-    IsLegitimateTrader,
-    TradingRisk,
-    CompanyMention,
-    ThreatTypes,
-    AttachmentCount
-| order by Timestamp desc
-
-// 3. Offers on the dinar
-// An amount in dinars or another currency with a special rate, the black market, cash only or bitcoin.
-// Reads EmailEvents.
-// Change first: Write Subject for Body. Start a new | extend before IsLegitimateExchanger and before
-// RiskLevel.
-let CurrencyTerms = pack_array(
-    "KWD", "kuwaiti dinar", "دينار كويتي", "exchange rate", "سعر الصرف",
-    "currency exchange", "صرافة", "money exchange", "تحويل الأموال",
-    "forex", "foreign exchange", "USD/KWD", "EUR/KWD", "GBP/KWD"
-);
-let KuwaitExchangeCompanies = pack_array(
-    "demobank-c.example",            // Demo Bank C (has exchange services)
-    "demobank-a.example",            // Demo Bank A (has exchange services)
-    "demobank-b.example",            // Demo Bank B
-    "demomoney-a.example",           // Demo Money Exchange A
-    "demomoney-b.example",           // Demo Money Exchange B
-    "demomoney-c.example",           // Demo Money Exchange C
-    "demomoney-d.example"            // Demo Money Exchange D
-);
-EmailEvents
-| where Timestamp > ago(24h)
-| where Subject has_any (CurrencyTerms) or Body has_any (CurrencyTerms)
-| extend
-    ExchangeRates = extract_all(@"([0-9]+\.?[0-9]*)\s*(?:KWD|USD|EUR|AED|SAR)", Body),
-    SenderDomain = tostring(split(SenderFromAddress, "@")[1]),
-    IsLegitimateExchanger = SenderDomain in (KuwaitExchangeCompanies)
-| extend
-    SuspiciousOffers = case(
-        Body has_any ("best rate", "special rate", "سعر خاص", "أفضل سعر"), "Special rate offer",
-        Body has_any ("black market", "unofficial rate", "غير رسمي", "سوق سوداء"), "Unofficial exchange",
-        Body has_any ("cash only", "no questions asked", "نقد فقط", "بدون أسئلة"), "Cash-only exchange",
-        Body has_any ("bitcoin", "cryptocurrency", "بيتكوين", "عملة رقمية"), "Cryptocurrency exchange",
-        Body has_any ("urgent", "limited time", "عاجل", "وقت محدود"), "Urgency tactics",
-        "Normal exchange"
-    ),
-    RiskLevel = case(
-        SuspiciousOffers == "Unofficial exchange" or SuspiciousOffers == "Cash-only exchange", "Critical",
-        SuspiciousOffers == "Special rate offer" and not(IsLegitimateExchanger), "High",
-        SuspiciousOffers == "Cryptocurrency exchange", "High",
-        SuspiciousOffers == "Urgency tactics", "Medium",
-        "Low"
-    )
-| where array_length(ExchangeRates) > 0 and SuspiciousOffers != "Normal exchange"
-| project
-    Timestamp,
-    SenderFromAddress,
-    RecipientEmailAddress,
-    Subject,
-    SuspiciousOffers,
-    IsLegitimateExchanger,
-    RiskLevel,
-    ThreatTypes,
-    DeliveryLocation
-| order by Timestamp desc
-
-// 4. Property offers
-// An offer in one of sixteen areas of Kuwait with a sure return, a deadline, cash only, or several links
-// from abroad. The signs are added up in one score.
-// Reads EmailEvents.
-// Change first: Write Subject for Body.
-let KuwaitAreas = pack_array(
-    "salmiya", "السالمية", "hawally", "حولي", "jahra", "الجهراء",
-    "ahmadi", "الأحمدي", "farwaniya", "الفروانية", "mubarak al-kabeer", "مبارك الكبير",
-    "kuwait city", "مدينة الكويت", "mahboula", "المهبولة", "fintas", "الفنطاس",
-    "mangaf", "المنقف", "abu halifa", "أبو حليفة", "sabah al salem", "صباح السالم",
-    "mishref", "مشرف", "bayan", "بيان", "surra", "السرة", "yarmouk", "اليرموك"
-);
-let RealEstateTerms = pack_array(
-    "property investment", "استثمار عقاري", "real estate", "عقارات",
-    "apartment", "شقة", "villa", "فيلا", "land", "أرض", "plot", "قطعة",
-    "rent", "إيجار", "buy", "شراء", "sell", "بيع", "lease", "تأجير",
-    "mortgage", "رهن عقاري", "down payment", "دفعة مقدمة", "installments", "أقساط",
-    "developer", "مطور", "construction", "إنشاء", "new project", "مشروع جديد"
-);
-EmailEvents
-| where Timestamp > ago(7d)
-| where Subject has_any (RealEstateTerms) or Body has_any (RealEstateTerms)
-| where Subject has_any (KuwaitAreas) or Body has_any (KuwaitAreas)
-| extend
-    PropertyArea = case(
-        Body has_any ("salmiya", "السالمية"), "Salmiya",
-        Body has_any ("hawally", "حولي"), "Hawally",
-        Body has_any ("jahra", "الجهراء"), "Jahra",
-        Body has_any ("ahmadi", "الأحمدي"), "Ahmadi",
-        Body has_any ("farwaniya", "الفروانية"), "Farwaniya",
-        Body has_any ("kuwait city", "مدينة الكويت"), "Kuwait City",
-        "Other Kuwait Area"
-    ),
-    FraudIndicators = pack_array(
-        iff(Subject has_any ("guaranteed return", "عائد مضمون", "guaranteed profit"), "Guaranteed returns", ""),
-        iff(Subject has_any ("limited time", "urgent", "وقت محدود", "عاجل"), "Urgency tactics", ""),
-        iff(Subject has_any ("no commission", "free", "مجاني", "بدون عمولة"), "Too good to be true", ""),
-        iff(not(SenderFromAddress endswith ".kw") and UrlCount > 3, "Foreign sender with multiple links", ""),
-        iff(Subject has_any ("cash only", "bitcoin", "نقد فقط", "بيتكوين"), "Suspicious payment methods", ""),
-        iff(Subject has_any ("off-plan", "pre-launch", "قبل الإطلاق"), "Pre-construction risks", "")
-    ),
-    SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| mv-expand FraudIndicator = FraudIndicators
-| where isnotempty(FraudIndicator)
-| extend
-    RiskScore = case(
-        FraudIndicator == "Guaranteed returns", 4,
-        FraudIndicator == "Suspicious payment methods", 4,
-        FraudIndicator == "Foreign sender with multiple links", 3,
-        FraudIndicator == "Urgency tactics", 2,
-        1
-    )
-| summarize
-    TotalRiskScore = sum(RiskScore),
-    FraudTypes = make_set(FraudIndicator),
-    make_set(PropertyArea)
-    by Timestamp, SenderFromAddress, RecipientEmailAddress, Subject, UrlCount, ThreatTypes
-| extend
-    OverallRisk = case(
-        TotalRiskScore >= 8, "Critical",
-        TotalRiskScore >= 5, "High",
-        TotalRiskScore >= 3, "Medium",
-        "Low"
-    )
-| project
-    Timestamp,
-    SenderFromAddress,
-    RecipientEmailAddress,
-    Subject,
-    PropertyArea = tostring(set_PropertyArea[0]),
-    FraudTypes,
-    TotalRiskScore,
-    OverallRisk,
-    UrlCount,
-    ThreatTypes
-| order by TotalRiskScore desc, Timestamp desc
-
-// 5. Islamic finance
-// A message about murabaha, sukuk or takaful that promises a sure halal profit, claims a fatwa or
-// contradicts itself.
-// Reads EmailEvents.
-// Change first: Write Subject for Body. Start a new | extend before IsLegitimateIslamicBank.
-let IslamicBankingTerms = pack_array(
-    "islamic banking", "المصرفية الإسلامية", "sharia compliant", "متوافق مع الشريعة",
-    "murabaha", "مرابحة", "mudaraba", "مضاربة", "musharaka", "مشاركة",
-    "ijara", "إجارة", "takaful", "تكافل", "sukuk", "صكوك",
-    "halal investment", "استثمار حلال", "riba free", "خالي من الربا",
-    "profit sharing", "تقاسم الأرباح", "sharia board", "هيئة الرقابة الشرعية"
-);
-let KuwaitIslamicBanks = pack_array(
-    "demobank-c.example",            // Demo Bank C
-    "demobank-f.example",            // Demo Bank F
-    "demobank-g.example",            // Demo Bank G
-    "demobank-e.example"             // Demo Bank E (has Islamic services)
-);
-EmailEvents
-| where Timestamp > ago(7d)
-| where Subject has_any (IslamicBankingTerms) or Body has_any (IslamicBankingTerms)
-| extend
-    SenderDomain = tostring(split(SenderFromAddress, "@")[1]),
-    IsLegitimateIslamicBank = SenderDomain in (KuwaitIslamicBanks)
-| extend
-    IslamicFraudIndicators = pack_array(
-        iff(Body has_any ("guaranteed halal profit", "ربح حلال مضمون"), "Guaranteed Islamic profit claims", ""),
-        iff(Body has_any ("fatwa approved", "معتمد بفتوى") and not(IsLegitimateIslamicBank), "False fatwa claims", ""),
-        iff(Body has_any ("100% sharia", "شريعة 100%") and Subject has_any ("investment", "استثمار"), "Perfect compliance claims", ""),
-        iff(Body has_any ("islamic lottery", "يانصيب إسلامي", "halal gambling"), "Contradictory concepts", ""),
-        iff(Body has_any ("interest free", "خالي من الفوائد") and Body has_any ("high return", "عائد عالي"), "Contradictory promises", "")
-    ),
-    IslamicBankingType = case(
-        Body has_any ("murabaha", "مرابحة"), "Murabaha (Cost-plus financing)",
-        Body has_any ("ijara", "إجارة"), "Ijara (Islamic leasing)",
-        Body has_any ("sukuk", "صكوك"), "Sukuk (Islamic bonds)",
-        Body has_any ("takaful", "تكافل"), "Takaful (Islamic insurance)",
-        "General Islamic Banking"
-    )
-| mv-expand IslamicFraudIndicator = IslamicFraudIndicators
-| where isnotempty(IslamicFraudIndicator)
-| extend
-    ReligiousRisk = case(
-        IslamicFraudIndicator == "Contradictory concepts", "Critical - Religious contradiction",
-        IslamicFraudIndicator == "False fatwa claims", "High - Religious authority abuse",
-        IslamicFraudIndicator == "Perfect compliance claims", "Medium - Unrealistic claims",
-        "Low - General Islamic banking fraud"
-    )
-| project
-    Timestamp,
-    SenderFromAddress,
-    RecipientEmailAddress,
-    Subject,
-    IslamicBankingType,
-    IslamicFraudIndicator,
-    ReligiousRisk,
-    IsLegitimateIslamicBank,
-    ThreatTypes
-| order by Timestamp desc
-
-// 6. In the name of the Central Bank
-// A sender or a subject that speaks for the Central Bank of Kuwait without coming from cbk.gov.kw, with a
-// link, an attachment or a request to sign in.
-// Reads EmailEvents.
-// Change first: Write Subject for Body.
-let CBKTerms = pack_array(
-    "central bank", "البنك المركزي", "CBK", "governor", "محافظ البنك",
-    "monetary policy", "السياسة النقدية", "banking regulation", "تنظيم المصارف",
-    "financial stability", "الاستقرار المالي", "banking license", "ترخيص مصرفي",
-    "compliance", "الامتثال", "supervision", "الإشراف", "circular", "تعميم"
-);
-EmailEvents
-| where Timestamp > ago(24h)
-| where Subject has_any (CBKTerms) or Body has_any (CBKTerms)
-| where SenderDisplayName has_any ("central bank", "البنك المركزي", "CBK", "governor", "محافظ")
-    or Subject has_any ("central bank of kuwait", "البنك المركزي الكويتي")
-| extend SenderDomain = tostring(split(SenderFromAddress, "@")[1])
-| where not(SenderDomain == "cbk.gov.kw")  // Focus on non-legitimate CBK communications
-| extend
-    CBKImpersonationType = case(
-        SenderDisplayName contains "governor" or Subject contains "governor", "Governor impersonation",
-        SenderDisplayName contains "central bank" or Subject contains "central bank", "CBK institution impersonation",
-        Subject has_any ("circular", "تعميم"), "Official circular impersonation",
-        Subject has_any ("compliance", "violation", "الامتثال", "مخالفة"), "Regulatory threat",
-        "General CBK impersonation"
-    ),
-    RegulatoryThreat = case(
-        Subject has_any ("violation", "penalty", "fine", "مخالفة", "غرامة", "عقوبة"), "Critical - Regulatory penalty threat",
-        Subject has_any ("license revoked", "suspend", "إلغاء الترخيص", "إيقاف"), "Critical - License threat",
-        Subject has_any ("compliance failure", "فشل في الامتثال"), "High - Compliance threat",
-        Subject has_any ("urgent action", "immediate", "إجراء عاجل", "فوري"), "Medium - Urgency tactics",
-        "Low - General regulatory communication"
-    ),
-    SuspiciousElements = pack_array(
-        iff(AttachmentCount > 0, "Contains attachments", ""),
-        iff(UrlCount > 2, "Multiple URLs", ""),
-        iff(not(SenderFromAddress endswith ".kw"), "Non-Kuwait sender", ""),
-        iff(Subject has_any ("click", "login", "verify", "انقر", "تسجيل دخول"), "Action required", "")
-    )
-| mv-expand SuspiciousElement = SuspiciousElements
-| where isnotempty(SuspiciousElement)
+| where EmailDirection == "Inbound" and SenderFromDomain !in~ (Brokers)
+| where Subject has_any ("demo exchange", "DEX", "trading", "portfolio", "shares", "stock", "bonds", "mutual fund", "IPO", "dividend")
+    or Subject matches regex @"البورص[ةهت]|تداول|محفظ[ةهت]|[اأ]سهم|سندات|صندوق استثمار|طرح [اأ]ول[يى]|توزيعات"
+| extend Signs = set_difference(pack_array(
+    iff(Subject has_any ("hot tip", "insider", "guaranteed return", "guaranteed profit") or Subject matches regex @"مضمون|معلوم[ةهت] سري[ةهت]|[اأ]رباح مؤكد[ةهت]", "SureReturn", ""),
+    iff(Subject has_any ("margin call", "liquidation") or Subject matches regex @"تصفي[ةهت]|نداء الهامش|طلب الهامش", "MarginCall", ""),
+    iff(Subject has_any ("urgent", "limited time", "last chance") or Subject matches regex @"عاجل|عرض محدود|وقت محدود|آخر فرص[ةهت]", "Deadline", ""),
+    iff(Subject has_any ("free advice", "no commission") or Subject matches regex @"مجان|بدون عمول[ةهت]", "ForFree", "")
+), dynamic([""]))
+| where array_length(set_difference(Signs, dynamic(["ForFree"]))) > 0
 | project
     Timestamp,
     SenderFromAddress,
     SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    CBKImpersonationType,
-    RegulatoryThreat,
-    SuspiciousElement,
-    AttachmentCount,
+    Signs,
     UrlCount,
+    AttachmentCount,
+    DeliveryAction,
     ThreatTypes
-| order by Timestamp desc
+| order by array_length(Signs) desc, Timestamp desc
 
-// 7. The end of the quarter
-// Mail to finance and audit staff about an urgent payment, audit findings or a budget, in the last month of
-// a quarter.
+// 3. Offers on the dinar
+// An amount in dinars or another currency with a special rate, the black market, cash only or bitcoin, from outside.
 // Reads EmailEvents.
-// Change first: Write Subject for Body. Start a new | extend before TimingSuspicion and before
-// FiscalPressure.
-let KuwaitFiscalTerms = pack_array(
-    "fiscal year", "السنة المالية", "financial year", "سنة مالية",
-    "quarter end", "نهاية الربع", "year end", "نهاية العام",
-    "budget", "الميزانية", "audit", "مراجعة", "compliance", "الامتثال",
-    "annual report", "التقرير السنوي", "financial statement", "البيان المالي",
-    "closing", "الإغلاق", "consolidation", "التوحيد", "reconciliation", "التسوية"
-);
+let Exchangers = dynamic([            // the banks and exchange companies you deal with
+    "demobank-a.example", "demomoney-a.example", "demomoney-b.example"
+]);
 EmailEvents
-| where Timestamp > ago(30d)
-| where Subject has_any (KuwaitFiscalTerms) or Body has_any (KuwaitFiscalTerms)
-| where RecipientEmailAddress has_any ("finance", "accounting", "audit", "cfo", "مالية", "محاسبة")
-    or SenderDisplayName has_any ("Finance", "CFO", "Audit", "مدير مالي", "محاسب رئيسي")
-| extend
-    CurrentMonth = datetime_part("month", Timestamp),
-    TimingSuspicion = case(
-        CurrentMonth in (3, 6, 9, 12), "Quarter end timing - High risk period",
-        CurrentMonth in (2, 3), "Kuwait fiscal year end - Critical period",
-        "Regular timing"
-    ),
-    FinancialRisk = case(
-        Subject has_any ("urgent payment", "wire transfer", "دفع عاجل", "حوالة مالية"), "Critical - Payment fraud risk",
-        Subject has_any ("audit findings", "compliance issue", "نتائج المراجعة", "مشكلة امتثال"), "High - Audit impersonation",
-        Subject has_any ("budget approval", "موافقة الميزانية"), "High - Budget manipulation risk",
-        Subject has_any ("year end closing", "إغلاق نهاية العام"), "Medium - Year-end pressure",
-        "Low - Standard financial communication"
-    ),
-    FiscalPressure = case(
-        TimingSuspicion != "Regular timing" and FinancialRisk in ("Critical - Payment fraud risk", "High - Audit impersonation"), "Extreme",
-        TimingSuspicion != "Regular timing" and FinancialRisk contains "High", "High",
-        TimingSuspicion != "Regular timing", "Medium",
-        "Low"
-    )
-| where TimingSuspicion != "Regular timing" or FinancialRisk contains "Critical"
+| where Timestamp > ago(24h)
+| where EmailDirection == "Inbound" and SenderFromDomain !in~ (Exchangers)
+| where Subject matches regex @"(?i)[0-9][0-9.,]*\s*(KWD|KD|USD|EUR|AED|SAR|د\.ك|دينار|دولار)|(KWD|KD|USD|EUR|AED|SAR)\s*[0-9]"
+| extend Signs = set_difference(pack_array(
+    iff(Subject has_any ("best rate", "special rate") or Subject matches regex @"سعر خاص|[اأ]فضل سعر", "SpecialRate", ""),
+    iff(Subject has_any ("black market", "unofficial rate") or Subject matches regex @"غير رسمي|السوق السوداء", "BlackMarket", ""),
+    iff(Subject has_any ("cash only", "no questions asked") or Subject matches regex @"نقد[اي]? فقط|بدون [اأ]سئل[ةهت]", "CashOnly", ""),
+    iff(Subject has_any ("bitcoin", "crypto", "cryptocurrency", "USDT") or Subject matches regex @"بيتكوين|عمل[ةهت] رقمي[ةهت]", "Crypto", "")
+), dynamic([""]))
+| where array_length(Signs) > 0
 | project
     Timestamp,
     SenderFromAddress,
+    SenderDisplayName,
     RecipientEmailAddress,
     Subject,
-    TimingSuspicion,
-    FinancialRisk,
-    FiscalPressure,
-    ThreatTypes,
-    AttachmentCount
-| order by Timestamp desc
+    Signs,
+    UrlCount,
+    DeliveryLocation,
+    ThreatTypes
+| order by array_length(Signs) desc, Timestamp desc
+
+// 4. Property offers
+// An offer in one of sixteen areas of Kuwait with a sure return, a deadline, cash only, or several links
+// from abroad. The signs are added up in one score.
+// Reads EmailEvents.
+let Areas = @"(?i)salmiya|السالمي[ةهت]|hawally|حولي|jahra|الجهراء|ahmadi|الأحمدي|farwaniya|الفرواني[ةهت]|mubarak al-?kabeer|مبارك الكبير|kuwait city|مدين[ةهت] الكويت|mahboula|المهبول[ةهت]|fintas|الفنطاس|mangaf|المنقف|abu halifa|[اأ]بو حليف[ةهت]|sabah al-? ?salem|صباح السالم|mishref|مشرف|bayan|بيان|surra|السر[ةهت]|yarmouk|اليرموك";
+let Property = @"(?i)property|real estate|apartment|villa|\bland\b|\bplot\b|\brent\b|mortgage|down payment|installment|عقار|شق[ةهت]|فيلا|[اأ]رض|قسيم[ةهت]|[اإ]يجار|للبيع|رهن|دفع[ةهت] مقدم[ةهت]|[اأ]قساط";
+EmailEvents
+| where Timestamp > ago(7d)
+| where EmailDirection == "Inbound"
+| where Subject matches regex Property and Subject matches regex Areas
+| extend
+    SureReturn = Subject matches regex @"(?i)guaranteed (return|profit)|عائد مضمون|ربح مضمون",
+    CashOnly = Subject matches regex @"(?i)cash only|bitcoin|نقد[اي]? فقط|بيتكوين",
+    LinksFromAbroad = UrlCount > 3 and not(SenderFromDomain endswith ".kw"),
+    Deadline = Subject matches regex @"(?i)limited time|urgent|last chance|وقت محدود|عاجل|آخر فرص[ةهت]",
+    ForFree = Subject matches regex @"(?i)no commission|\bfree\b|مجان|بدون عمول[ةهت]"
+| extend Score = iff(SureReturn, 4, 0) + iff(CashOnly, 4, 0) + iff(LinksFromAbroad, 3, 0) + iff(Deadline, 2, 0) + iff(ForFree, 1, 0)
+| where Score > 0
+| extend Risk = case(Score >= 8, "Critical", Score >= 5, "High", Score >= 3, "Medium", "Low")
+| project
+    Timestamp,
+    SenderFromAddress,
+    SenderDisplayName,
+    RecipientEmailAddress,
+    Subject,
+    Area = extract(Areas, 0, Subject),
+    Score,
+    Risk,
+    SureReturn,
+    CashOnly,
+    LinksFromAbroad,
+    Deadline,
+    UrlCount,
+    ThreatTypes
+| order by Score desc, Timestamp desc
+
+// 5. Islamic finance
+// A message from outside about murabaha, sukuk or takaful that promises a sure halal profit, claims a fatwa or
+// contradicts itself.
+// Reads EmailEvents.
+let IslamicBanks = dynamic([          // the Islamic banks you deal with
+    "demobank-c.example", "demobank-f.example", "demobank-g.example"
+]);
+EmailEvents
+| where Timestamp > ago(7d)
+| where EmailDirection == "Inbound" and SenderFromDomain !in~ (IslamicBanks)
+| where Subject has_any ("islamic banking", "islamic finance", "sharia", "murabaha", "mudaraba", "musharaka", "ijara", "takaful", "sukuk", "halal investment", "halal profit", "riba free")
+    or Subject matches regex @"مصرفي[ةهت] [اإ]سلامي[ةهت]|تمويل [اإ]سلامي|متوافق مع (الشريع[ةهت]|[اأ]حكام الشريع[ةهت])|مرابح[ةهت]|مضارب[ةهت]|مشارك[ةهت] متناقص[ةهت]|[اإ]جار[ةهت] منتهي[ةهت]|تكافل|صكوك|استثمار حلال|ربح حلال"
+| extend Signs = set_difference(pack_array(
+    iff(Subject matches regex @"(?i)guaranteed|مضمون|مؤكد", "SureProfit", ""),
+    iff(Subject matches regex @"(?i)fatwa|فتوى", "ClaimsAFatwa", ""),
+    iff(Subject matches regex @"(?i)100\s?%", "HundredPerCent", ""),
+    iff(Subject matches regex @"(?i)lottery|gambling|يانصيب|قمار", "ContradictsItself", ""),
+    iff(Subject matches regex @"(?i)interest.?free|بدون فوائد|خالي من الفوائد" and Subject matches regex @"(?i)high return|عائد عال", "ContradictsItself", "")
+), dynamic([""]))
+| where array_length(Signs) > 0
+| project
+    Timestamp,
+    SenderFromAddress,
+    SenderDisplayName,
+    RecipientEmailAddress,
+    Subject,
+    Signs,
+    UrlCount,
+    AttachmentCount,
+    DeliveryAction,
+    ThreatTypes
+| order by array_length(Signs) desc, Timestamp desc
+
+// 6. In the name of the Central Bank
+// A sender or a subject that speaks for the Central Bank of Kuwait without coming from cbk.gov.kw, with a
+// link, an attachment or a request to sign in.
+// Reads EmailEvents.
+let CentralBank = @"(?i)central bank of kuwait|\bCBK\b|بنك الكويت المركزي|البنك المركزي";
+EmailEvents
+| where Timestamp > ago(24h)
+| where EmailDirection == "Inbound"
+| where SenderDisplayName matches regex CentralBank or Subject matches regex CentralBank
+| where not(SenderFromDomain matches regex @"(?i)(^|\.)cbk\.gov\.kw$")
+| extend Signs = set_difference(pack_array(
+    iff(AttachmentCount > 0, "Attachment", ""),
+    iff(UrlCount > 0, "Link", ""),
+    iff(Subject matches regex @"(?i)click|log ?in|verify|[اأإ]نقر|تسجيل الدخول|تحقق", "AsksForASignIn", "")
+), dynamic([""]))
+| where array_length(Signs) > 0
+| extend Threat = case(
+    Subject matches regex @"(?i)revoked|suspen|[اأإ]لغاء الترخيص|[اأإ]يقاف|تجميد", "Licence or account stopped",
+    Subject matches regex @"(?i)violation|penalty|\bfine\b|مخالف[ةهت]|غرام[ةهت]|جزاء", "Fine or violation",
+    Subject matches regex @"(?i)circular|instruction|تعميم|تعليمات", "Circular",
+    Subject matches regex @"(?i)urgent|immediate|عاجل|فور[اي]", "Hurry",
+    "None"
+)
+| project
+    Timestamp,
+    SenderFromAddress,
+    SenderDisplayName,
+    RecipientEmailAddress,
+    Subject,
+    SpeaksInTheName = SenderDisplayName matches regex CentralBank,
+    Threat,
+    Signs,
+    AttachmentCount,
+    UrlCount,
+    DeliveryAction,
+    ThreatTypes
+| order by SpeaksInTheName desc, Timestamp desc
+
+// 7. The end of the quarter
+// Mail from outside to finance and audit staff about an urgent payment, audit findings, a budget or the closing of the year, in the last
+// month of a quarter. March also closes the financial year of the state.
+// Reads EmailEvents.
+// Keep in mind: The staff are known by their address. Put the names of your own mailboxes in the list.
+let QuarterEnds = dynamic([3, 6, 9, 12]);
+EmailEvents
+| where Timestamp > ago(30d)
+| where EmailDirection == "Inbound"
+| where datetime_part("month", Timestamp + 3h) in (QuarterEnds)
+| where RecipientEmailAddress has_any ("finance", "accounting", "accounts", "audit", "cfo", "treasury")
+| extend Signs = set_difference(pack_array(
+    iff(Subject matches regex @"(?i)urgent payment|wire transfer|overdue|دفع[ةهت]? عاجل|حوال[ةهت] مالي[ةهت]|سداد عاجل", "UrgentPayment", ""),
+    iff(Subject matches regex @"(?i)audit (finding|request|confirmation)|compliance issue|نتائج التدقيق|ملاحظات التدقيق", "AuditFindings", ""),
+    iff(Subject matches regex @"(?i)budget|الميزاني[ةهت]|الموازن[ةهت]", "Budget", ""),
+    iff(Subject matches regex @"(?i)year.?end|quarter.?end|closing of|[اإ]قفال السن[ةهت]|نهاي[ةهت] (السن[ةهت]|الربع|العام)", "Closing", "")
+), dynamic([""]))
+| where array_length(Signs) > 0
+| project
+    Timestamp,
+    SenderFromAddress,
+    SenderDisplayName,
+    RecipientEmailAddress,
+    Subject,
+    Signs,
+    AttachmentCount,
+    UrlCount,
+    DeliveryAction,
+    ThreatTypes
+| order by array_length(Signs) desc, Timestamp desc
