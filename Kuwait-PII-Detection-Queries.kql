@@ -121,7 +121,7 @@ EmailEvents
 | order by Timestamp desc
 
 // 5. IBAN
-// A Kuwaiti IBAN in the subject of a message: KW, two digits, four letters that name the bank, and twenty two letters and digits.
+// A Kuwaiti IBAN in the subject of a message: KW, two digits, four letters that name the bank, and twenty-two letters and digits.
 // Reads EmailEvents.
 // Keep in mind: The bank codes are invented. Write the ones you want to see by name.
 EmailEvents

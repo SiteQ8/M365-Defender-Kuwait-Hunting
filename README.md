@@ -1,13 +1,12 @@
-<!-- logo -->
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="about/logo-dark.svg">
-    <img src="about/logo.svg" height="84" alt="M365-Defender-Kuwait-Hunting">
-  </picture>
-</p>
-<!-- /logo -->
+# <img src="about/mark.svg" width="36" height="36" alt="" align="center"> M365-Defender-Kuwait-Hunting
 
-# M365-Defender-Kuwait-Hunting
+<!-- film -->
+![Ten seconds of the query on the Ministry of Interior: it reads ten invented messages line by line and three are left](about/flow.gif)
+
+Ready queries for fraud aimed at Kuwait, from fake bank messages to exposed Civil IDs.
+
+**[How it works](https://github.3li.info/m365-defender-kuwait-hunting/)** | [بالعربية](#بالعربية)
+<!-- /film -->
 
 Fraud aimed at Kuwait knows Kuwait. It writes in the name of a ministry or a bank, it uses Ramadan and the national days, and it mixes Arabic with English. These fifty queries look for it in Microsoft Defender XDR and Microsoft Sentinel. Some of them look for the Civil ID, the IBAN and the phone number where they should not be, and others for sign-ins at hours and from places that do not fit a workplace in Kuwait.
 
@@ -117,7 +116,7 @@ Reads mail, and the activity in SharePoint, OneDrive and Exchange.
 | Civil ID in the name of a file | The same digits in the name or the path of a file that someone downloaded, uploaded, opened or changed in SharePoint and OneDrive. It does not see what is inside the file. |
 | Passport numbers | One or two letters and seven or eight digits, in the subject of a message that mentions a passport or a journey. Other reference numbers have the same shape. |
 | Phone numbers | Eight digits that begin with 2, 5, 6, 9 or 41, with or without 965, in the subject of a message. |
-| IBAN | A Kuwaiti IBAN in the subject of a message: KW, two digits, four letters that name the bank, and twenty two letters and digits. |
+| IBAN | A Kuwaiti IBAN in the subject of a message: KW, two digits, four letters that name the bank, and twenty-two letters and digits. |
 | Salary certificates and permits | A subject about a salary certificate, a work permit or a residence permit, with an attachment or from outside .kw. |
 | All of them in one message | A count of each kind of number in every subject, with a score in which the Civil ID weighs most. |
 | Old personal data | Files whose name speaks of a Civil ID, a passport, a salary or a bank account and that nobody used for two weeks or more, the longest first. |
@@ -158,37 +157,31 @@ The rule for the last digit is the one in [django-localflavor](https://django-lo
 - These queries were read by a parser, not run on a live tenant. Try them on a day whose mail you know.
 
 <!-- about -->
-## The author and the book
+## In my textbook
 
-<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
+<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="280" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-M365-Defender-Kuwait-Hunting is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
+The wording of fraud in these queries goes into the chapter on people and culture of my textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). How a Civil ID is built, and its check digit, goes into the one on data protection.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). Ramadan and the holidays move every year and fraud finds new words. The lists in these queries are renewed with them, and they feed the fraud calendar that readers build in Exercise 2.3. It adds:
-
-- How a Civil ID is built, and how its date and its last digit set it apart from most other numbers of twelve digits (chapter 10, Data Protection and Privacy Engineering)
-- Working hours, the Friday and Saturday weekend and the holidays as the baseline for an alert on a sign-in (chapter 19, Security Operations, Threat Intelligence and Incident Response)
-- The Arabic wording of fraud as it arrives in messages, from urgency to zakat to the renewal of a residence permit (chapter 21, People, Culture and Workforce)
+M365-Defender-Kuwait-Hunting is the work of [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait. [My other tools](https://github.3li.info/)
 
 <br clear="both">
 
 <div dir="rtl">
 
-## عن الأداة والكتاب
+## بالعربية
 
-<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
+<!-- film-ar -->
+استعلامات جاهزة تكشف الاحتيال الموجه إلى الكويت، من رسائل البنوك المزيفة إلى تسرب الرقم المدني.
 
-خمسون استعلاما بلغة KQL تبحث في سجلات Microsoft Defender وMicrosoft Sentinel عن الاحتيال الموجه إلى الكويت، من رسالة باسم وزارة أو بنك إلى رقم مدني ظهر في غير مكانه.
+**[شرحها](https://github.3li.info/m365-defender-kuwait-hunting/ar/)**
+<!-- /film-ar -->
 
-الأداة من إعداد [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
+<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="280" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
-تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
+ألفاظ الاحتيال في هذه الاستعلامات مادة لفصل العنصر البشري والتوعية الأمنية في كتابي [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/)، أما تركيب الرقم المدني وخانة تحققه ففي فصل أمن البيانات والخصوصية.
 
-تتغير مواعيد رمضان والأعياد كل عام وتتجدد ألفاظ الاحتيال، فتتجدد معها قوائم هذه الاستعلامات وأمثلة الكتاب على الحملات المحلية.
-
-- تركيب الرقم المدني وخانة التحقق فيه، وهما ما يميزه عن أغلب الأرقام المكونة من 12 خانة (الفصل 11، أمن البيانات والخصوصية)
-- دوام العمل وعطلة الجمعة والسبت والأعياد حين تصير قاعدة لتنبيه عن دخول في غير وقته (الفصل 14، مراقبة الأمن والعمليات الأمنية)
-- ألفاظ الاحتيال بالعربية كما ترد في الرسائل، من الاستعجال إلى الزكاة إلى تجديد الإقامة (الفصل 17، العنصر البشري والتوعية الأمنية)
+&rlm;M365-Defender-Kuwait-Hunting من عمل [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات في الكويت، و[هذه بقية أدواتي](https://github.3li.info/ar/).
 
 <br clear="both">
 
